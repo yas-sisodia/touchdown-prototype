@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}My journey{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Start your journey</h1>
+  <p>Tell us where you are going. Touchdown builds your checklist with real due dates for your university and semester.</p>
+</div>
+<div class="grid g2">
+  <form class="card" method="post" action="/journey">
+    <div class="card-head"><h2 class="card-title">Your details</h2></div>
+    <div class="field"><label for="name">Name</label><input id="name" name="name" required placeholder="First name"></div>
+    <div class="field"><label for="email">Email</label><input id="email" name="email" type="email" required placeholder="you@example.com"></div>
+    <div class="field"><label for="home_country">Coming from</label>
+      <select id="home_country" name="home_country"><option>India</option><option>Nepal</option><option>Bangladesh</option><option>Other</option></select></div>
+    <div class="field"><label for="university_id">University</label>
+      <select id="university_id" name="university_id" required>
+        {% for u in universities %}<option value="{{ u.id }}">{{ u.name }} ({{ u.city }})</option>{% endfor %}
+      </select></div>
+    <div class="field"><label for="term">Semester</label>
+      <select id="term" name="term">{% for t in terms %}<option {% if loop.index == 2 %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></div>
+    <div class="field"><button class="btn btn-primary" type="submit"><i data-lucide="route"></i>Build my timeline</button></div>
+  </form>
+  <section class="card">
+    <div class="card-head"><h2 class="card-title">Students already on Touchdown</h2></div>
+    <ul class="list">
+      {% for s in students %}
+      <li><span class="icon-tile t-brand bg-brand"><i data-lucide="user"></i></span>
+        <div class="grow"><a href="/journey/{{ s.id }}"><strong>{{ s.name }}</strong></a>
+          <p class="xs muted">{{ s.university }} · {{ s.term }}</p></div>
+        <a class="btn btn-ghost btn-sm" href="/journey/{{ s.id }}">Open</a></li>
+      {% endfor %}
+    </ul>
+  </section>
+</div>
+{% endblock %}

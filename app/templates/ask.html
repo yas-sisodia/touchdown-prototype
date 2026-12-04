@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Ask{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Ask a question</h1>
+  <p>{% if student %}Answers for {{ student.name }} at {{ student.university }}.{% else %}General answers. Open a student's journey to get university-specific answers.{% endif %}
+    If we are not sure, a counsellor answers instead.</p>
+</div>
+<div class="grid g2" style="grid-template-columns: 2fr 1fr">
+  <section class="card">
+    <div class="card-head"><h2 class="card-title">Touchdown assistant</h2></div>
+    <div class="chat" id="chat" aria-live="polite">
+      <div class="msg bot">Hi! Ask me anything about your pre-arrival steps: APS, blocked account, visa, insurance, housing or registration.</div>
+    </div>
+    <form id="ask" class="row" style="margin-top:12px; flex-wrap:nowrap">
+      <label for="q" class="sr-only">Your question</label>
+      <input id="q" autocomplete="off" placeholder="e.g. How long does the visa take?" required>
+      <button class="btn btn-primary" type="submit"><i data-lucide="send"></i>Ask</button>
+    </form>
+  </section>
+  <aside class="card stack">
+    <div class="card-head" style="margin:0"><h2 class="card-title">Popular questions</h2></div>
+    <div class="suggest">{% for s in suggestions %}<button type="button">{{ s }}</button>{% endfor %}</div>
+    <div class="notice bg-frozen t-frozen"><i data-lucide="info"></i>
+      <span>No AI model is used: answers come from a checked FAQ base, so nothing is made up. Unmatched questions go to a counsellor.</span></div>
+  </aside>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  const chat = document.getElementById("chat"), form = document.getElementById("ask"), input = document.getElementById("q");
+  const studentId = {{ student.id if student else "null" }};
+  function bubble(cls, html) {
+    const d = document.createElement("div"); d.className = "msg " + cls; d.innerHTML = html;
+    chat.appendChild(d); chat.scrollTop = chat.scrollHeight; lucide.createIcons(); return d;
+  }
+  const esc = s => s.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  async function ask(text) {
+    bubble("me", esc(text));
+    const res = await fetch("/api/ask", { method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({ text, student_id: studentId }) });
+    const r = await res.json();
+    if (r.auto_answered) {
+      bubble("bot", `${esc(r.answer)}<div class="meta"><span class="badge t-ok bg-ok"><i data-lucide="circle-check"></i>Answered from FAQ</span>
+        <span class="xs muted">matched "${esc(r.matched_question)}" · score ${r.score}</span></div>`);
+    } else {
+      bubble("bot", `I'm not sure enough to answer that, so I've passed it to a counsellor (ticket #${r.ticket_id}). You'll get a reply by email.
+        <div class="meta"><span class="badge t-approval bg-approval"><i data-lucide="hourglass"></i>Sent to a counsellor</span>
+        <span class="xs muted">best match score ${r.score}</span></div>`);
+    }
+  }
+  form.addEventListener("submit", e => { e.preventDefault(); const t = input.value.trim(); if (t) { input.value = ""; ask(t); } });
+  document.querySelectorAll(".suggest button").forEach(b => b.addEventListener("click", () => ask(b.textContent)));
+</script>
+{% endblock %}

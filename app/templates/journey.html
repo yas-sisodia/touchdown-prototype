@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge %}
+{% block title %}{{ tl.student.name }}{% endblock %}
+{% block content %}
+{% set s = tl.student %}
+<div class="page-head row between">
+  <div><h1>{{ s.name }}'s journey</h1>
+    <p>{{ s.university }}, {{ s.city }} · {{ s.term }} · semester starts {{ s.start_date }}</p></div>
+  <a class="btn btn-ghost" href="/ask?student={{ s.id }}"><i data-lucide="message-circle-question"></i>Ask about my steps</a>
+</div>
+
+<div class="grid g3">
+  <div class="card stat"><span class="label">Progress</span><div class="value" id="pct">{{ tl.progress }}%</div>
+    <div class="bar ok" style="margin-top:10px"><span id="bar" style="width: {{ tl.progress }}%"></span></div>
+    <div class="sub"><span id="done">{{ tl.done }}</span> of {{ tl.total }} steps done</div></div>
+  <div class="card stat"><span class="label">Next step</span>
+    <div class="value" style="font-size:18px">{{ tl.next.title if tl.next else "All done" }}</div>
+    {% if tl.next %}<div class="sub">due {{ tl.next.due_date }} ({{ tl.next.days_left }} days)</div>{% endif %}</div>
+  <div class="card stat"><span class="label">Overdue</span><div class="value {% if tl.overdue %}t-blocked{% endif %}">{{ tl.overdue }}</div>
+    <div class="sub">{% if tl.overdue %}talk to your counsellor{% else %}you are on track{% endif %}</div></div>
+</div>
+
+<section class="card" style="margin-top:16px">
+  <div class="card-head"><h2 class="card-title">Your timeline</h2>
+    <span class="xs muted">Steps marked with a university icon come from {{ s.university }}'s own rules</span></div>
+  <div>
+    {% for t in tl.tasks %}
+    {% set tn, tl_label = tone[t.status] %}
+    <div class="task {% if t.done %}is-done{% endif %}" data-id="{{ t.id }}">
+      <button class="tick" type="button" aria-pressed="{{ 'true' if t.done else 'false' }}" aria-label="Mark '{{ t.title }}' as done">
+        <i data-lucide="check"></i></button>
+      <div class="grow">
+        <div class="row between"><span class="task-title">{{ t.title }}</span>{{ badge(tn, tl_label) }}</div>
+        <p class="small muted" style="margin-top:4px">{{ t.description }}</p>
+        <div class="task-meta">
+          <span class="chip">{{ t.category }}</span>
+          <span class="chip mono">due {{ t.due_date }}</span>
+          {% if t.after_arrival %}<span class="chip">after arrival</span>{% endif %}
+          {% if t.rule_university %}<span class="chip t-brand bg-brand"><i data-lucide="school"></i> {{ s.university.split(' ')[0] }} rule</span>{% endif %}
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+  const total = {{ tl.total }};
+  document.querySelectorAll(".task .tick").forEach(btn => btn.addEventListener("click", async () => {
+    const row = btn.closest(".task");
+    const res = await fetch(`/api/tasks/${row.dataset.id}/toggle`, { method: "POST" });
+    if (!res.ok) return;
+    const t = await res.json();
+    row.classList.toggle("is-done", !!t.done);
+    btn.setAttribute("aria-pressed", t.done ? "true" : "false");
+    const done = document.querySelectorAll(".task.is-done").length;
+    document.getElementById("done").textContent = done;
+    const pct = Math.round(100 * done / total);
+    document.getElementById("pct").textContent = pct + "%";
+    document.getElementById("bar").style.width = pct + "%";
+  }));
+</script>
+{% endblock %}

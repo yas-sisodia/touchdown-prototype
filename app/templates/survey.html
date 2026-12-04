@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Survey{% endblock %}
+{% macro scale(name, lo, hi) %}
+  <div class="scale" role="radiogroup">
+    {% for v in range(1, 6) %}<label><input type="radio" name="{{ name }}" value="{{ v }}" required {% if v == 3 %}checked{% endif %}><span>{{ v }}</span></label>{% endfor %}
+  </div>
+  <div class="row between xs muted" style="margin-top:4px"><span>{{ lo }}</span><span>{{ hi }}</span></div>
+{% endmacro %}
+{% macro select(name, opts) %}
+  <select id="{{ name }}" name="{{ name }}" required>{% for o in opts %}<option value="{{ o }}">{{ L(o) }}</option>{% endfor %}</select>
+{% endmacro %}
+{% block content %}
+<div class="page-head">
+  <h1>Survey</h1>
+  <p>Two short surveys validate demand: one for students, one for consultancies and universities. Answers go straight into the insights.</p>
+</div>
+<nav class="row" aria-label="Survey type" style="margin-bottom:16px">
+  <a class="btn {{ 'btn-primary' if kind == 'student' else 'btn-ghost' }} btn-sm" href="/survey?kind=student"><i data-lucide="graduation-cap"></i>Students</a>
+  <a class="btn {{ 'btn-primary' if kind == 'institution' else 'btn-ghost' }} btn-sm" href="/survey?kind=institution"><i data-lucide="building-2"></i>Consultancies and universities</a>
+</nav>
+{% if thanks %}
+<div class="notice bg-ok t-ok" style="margin-bottom:16px"><i data-lucide="circle-check"></i>
+  <span>Thank you, your answer is saved. <a href="/insights">See the insights</a>.</span></div>
+{% endif %}
+
+{% if kind == "student" %}
+<form class="card" method="post" action="/survey/student" style="max-width:720px">
+  <div class="card-head"><h2 class="card-title">Student survey · about 2 minutes</h2></div>
+  <div class="grid g2">
+    <div class="field"><label for="home_country">Where are you from?</label>
+      <select id="home_country" name="home_country"><option>India</option><option>Nepal</option><option>Bangladesh</option><option>Other</option></select></div>
+    <div class="field" style="margin-top:0"><label for="stage">Where are you in the process?</label>
+      {{ select("stage", ["researching", "offer_received", "visa_process", "arrived"]) }}</div>
+  </div>
+  <div class="field"><label>How confusing is the process from offer letter to arrival?</label>{{ scale("confusion", "Very clear", "Very confusing") }}</div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="field"><label for="hours_spent">Hours spent researching the steps</label><input id="hours_spent" name="hours_spent" type="number" min="0" max="500" value="20" required></div>
+    <div class="field" style="margin-top:0"><label for="top_pain">Hardest part</label>
+      {{ select("top_pain", ["visa_appointments", "blocked_account", "accommodation", "unclear_deadlines", "documents", "insurance"]) }}</div>
+    <div class="field"><label for="channel">Where do you get answers today?</label>
+      {{ select("channel", ["consultancy", "university_email", "whatsapp_groups", "youtube_blogs", "friends"]) }}</div>
+    <div class="field" style="margin-top:14px"><label for="wtp_eur">What would you pay once for a personal checklist and answers? (€)</label>
+      <input id="wtp_eur" name="wtp_eur" type="number" min="0" max="1000" value="40" required></div>
+  </div>
+  <div class="field"><label>Would you use Touchdown?</label>{{ scale("would_use", "Not at all", "Definitely") }}</div>
+  <div class="field"><button class="btn btn-primary" type="submit"><i data-lucide="send"></i>Submit</button></div>
+</form>
+{% else %}
+<form class="card" method="post" action="/survey/institution" style="max-width:720px">
+  <div class="card-head"><h2 class="card-title">Institution survey · about 3 minutes</h2></div>
+  <div class="grid g2">
+    <div class="field"><label for="org_type">You are a</label>{{ select("org_type", ["consultancy", "university"]) }}</div>
+    <div class="field" style="margin-top:0"><label for="students_per_year">International students you support per year</label>
+      <input id="students_per_year" name="students_per_year" type="number" min="1" max="100000" value="200" required></div>
+    <div class="field"><label for="repetitive_hours_week">Hours per week answering pre-arrival questions</label>
+      <input id="repetitive_hours_week" name="repetitive_hours_week" type="number" min="0" max="400" step="0.5" value="8" required></div>
+    <div class="field" style="margin-top:14px"><label for="share_repetitive_pct">Share of those questions that repeat (%)</label>
+      <input id="share_repetitive_pct" name="share_repetitive_pct" type="number" min="0" max="100" value="60" required></div>
+    <div class="field"><label for="current_tool">How do you handle them today?</label>{{ select("current_tool", ["email_only", "whatsapp", "crm", "helpdesk_tickets"]) }}</div>
+    <div class="field" style="margin-top:14px"><label for="wtp_month_eur">What would you pay per month for Touchdown? (€)</label>
+      <input id="wtp_month_eur" name="wtp_month_eur" type="number" min="0" max="10000" value="150" required></div>
+  </div>
+  <div class="field"><label for="preferred_model">Preferred pricing model</label>{{ select("preferred_model", ["per_student", "subscription", "setup_plus_subscription"]) }}</div>
+  <div class="field"><label>How interested are you in a pilot?</label>{{ scale("interest", "Not interested", "Very interested") }}</div>
+  <div class="field"><button class="btn btn-primary" type="submit"><i data-lucide="send"></i>Submit</button></div>
+</form>
+{% endif %}
+{% endblock %}

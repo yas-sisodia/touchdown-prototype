@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% from "_macros.html" import stat, badge %}
+{% block title %}Counsellors{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Counsellor dashboard</h1>
+  <p>Questions the assistant could not answer, and which students are falling behind.</p>
+</div>
+<div class="grid g4">
+  {{ stat("Open questions", stats.open_tickets, "waiting for an answer", "hourglass", "approval") }}
+  {{ stat("Answered automatically", (stats.auto_rate * 100) | round | int ~ "%", stats.auto ~ " of " ~ stats.questions, "bot", "ok") }}
+  {{ stat("Overdue steps", stats.overdue, "across all students", "circle-alert", "blocked") }}
+  {{ stat("FAQ answers", stats.faqs, stats.faqs_from_counsellors ~ " written by counsellors", "book-open", "frozen") }}
+</div>
+
+<section class="card" id="tickets" style="margin-top:16px">
+  <div class="card-head"><h2 class="card-title">Escalated questions</h2>
+    <span class="xs muted">Tick "Add to FAQ" so the assistant answers it next time</span></div>
+  <ul class="list">
+  {% for t in tickets %}
+    <li>
+      <span class="icon-tile {{ 't-ok bg-ok' if t.status == 'answered' else 't-approval bg-approval' }}"><i data-lucide="{{ 'circle-check' if t.status == 'answered' else 'hourglass' }}"></i></span>
+      <div class="grow stack-sm">
+        <div class="row between"><strong>"{{ t.text }}"</strong>
+          {{ badge("ok", "Answered") if t.status == "answered" else badge("approval", "Waiting") }}</div>
+        <p class="xs muted">#{{ t.id }} · {{ t.student or "Anonymous visitor" }}{% if t.university %} · {{ t.university }}{% endif %} · best FAQ match {{ t.score }} · {{ t.asked_at }}</p>
+        {% if t.status == "answered" %}
+          <p class="small">{{ t.answer }}</p>
+        {% else %}
+          <form method="post" action="/admin/tickets/{{ t.id }}" class="stack-sm">
+            <label for="a{{ t.id }}" class="sr-only">Answer</label>
+            <textarea id="a{{ t.id }}" name="answer" required placeholder="Write the answer the student will receive"></textarea>
+            <div class="row">
+              <label class="check"><input type="checkbox" name="add_to_faq" checked> Add to FAQ</label>
+              <input name="tags" placeholder="Keywords, e.g. visa parents tourist" style="max-width:280px">
+              <select name="university_id" style="max-width:260px">
+                <option value="">For all universities</option>
+                {% for u in universities %}<option value="{{ u.id }}">Only {{ u.name }}</option>{% endfor %}
+              </select>
+              <button class="btn btn-primary btn-sm" type="submit"><i data-lucide="send"></i>Send answer</button>
+            </div>
+          </form>
+        {% endif %}
+      </div>
+    </li>
+  {% else %}
+    <li class="muted">No escalated questions.</li>
+  {% endfor %}
+  </ul>
+</section>
+
+<div class="grid g2" style="margin-top:16px">
+  <section class="card"><div class="card-head"><h2 class="card-title">Students</h2></div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Student</th><th>University</th><th class="num">Progress</th><th class="num">Overdue</th></tr></thead>
+      <tbody>{% for s in students %}
+        <tr><td><a href="/journey/{{ s.id }}">{{ s.name }}</a><div class="xs muted">{{ s.term }}</div></td><td class="small">{{ s.university }}</td>
+          <td class="num">{{ s.done }}/{{ s.total }}</td>
+          <td class="num">{% if s.overdue %}{{ badge("blocked", s.overdue ~ " overdue") }}{% else %}{{ badge("ok", "On track") }}{% endif %}</td></tr>
+      {% endfor %}</tbody></table></div>
+  </section>
+  <section class="card"><div class="card-head"><h2 class="card-title">Latest questions</h2></div>
+    <ul class="list">{% for q in recent %}
+      <li><i data-lucide="{{ 'circle-check' if q.auto_answered else 'hourglass' }}" class="{{ 't-ok' if q.auto_answered else 't-approval' }}"></i>
+        <div class="grow"><p class="small">{{ q.text }}</p>
+          <p class="xs muted">{% if q.auto_answered %}answered with "{{ q.matched }}"{% else %}escalated{% endif %} · score {{ q.score }}</p></div></li>
+    {% endfor %}</ul>
+  </section>
+</div>
+{% endblock %}

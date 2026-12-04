@@ -1,0 +1,15 @@
+{% macro badge(t, label) -%}
+  {%- set icons = {"ok": "circle-check", "blocked": "circle-alert", "approval": "hourglass", "frozen": "info", "neutral": "calendar", "brand": "sparkles"} -%}
+  <span class="badge t-{{ t }} bg-{{ t }}"><i data-lucide="{{ icons[t] }}"></i>{{ label }}</span>
+{%- endmacro %}
+
+{% macro stat(label, value, sub="", icon="", t="brand") -%}
+  <div class="card stat">
+    <div class="row between">
+      <span class="label">{{ label }}</span>
+      {% if icon %}<span class="icon-tile t-{{ t }} bg-{{ t }}"><i data-lucide="{{ icon }}"></i></span>{% endif %}
+    </div>
+    <div class="value">{{ value }}</div>
+    {% if sub %}<div class="sub">{{ sub }}</div>{% endif %}
+  </div>
+{%- endmacro %}

@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% from "_macros.html" import stat, badge %}
+{% block title %}Insights{% endblock %}
+{% block content %}
+{% set st = ins.students %}{% set inst = ins.institutions %}{% set u = ins.usage %}
+<div class="page-head">
+  <h1>Survey insights</h1>
+  <p>Demand validation and pricing, calculated live from the survey answers and from how the assistant is used.</p>
+</div>
+{% if st.synthetic or inst.synthetic %}
+<div class="notice bg-approval t-approval" style="margin-bottom:16px"><i data-lucide="triangle-alert"></i>
+  <span><strong>Sample data:</strong> {{ st.synthetic }} of {{ st.n }} student answers and {{ inst.synthetic }} of {{ inst.n }} institution
+    answers are synthetic, generated to demonstrate the analysis. Replace them with the real survey before drawing conclusions
+    (download the CSVs on the Data page).</span></div>
+{% endif %}
+
+<h2 class="card-title" style="margin:8px 0 12px">Students ({{ st.n }} answers)</h2>
+<div class="grid g4">
+  {{ stat("Find the process confusing", st.confused.pct ~ "%", "95% CI " ~ st.confused.lo ~ "–" ~ st.confused.hi ~ "% (rated 4 or 5)", "circle-help", "blocked") }}
+  {{ stat("Would use Touchdown", st.would_use.pct ~ "%", "95% CI " ~ st.would_use.lo ~ "–" ~ st.would_use.hi ~ "%", "thumbs-up", "ok") }}
+  {{ stat("Hours spent researching", st.hours_median, "median per student (mean " ~ st.hours_mean ~ ")", "clock") }}
+  {{ stat("One-off willingness to pay", "€" ~ st.wtp.median | int, "median · middle half €" ~ st.wtp.q1 | int ~ "–" ~ st.wtp.q3 | int, "euro", "frozen") }}
+</div>
+<div class="grid g2" style="margin-top:16px">
+  <section class="card"><div class="card-head"><h3 class="card-title">Hardest part of the process</h3></div>
+    {% set mx = st.pains[0][1] %}
+    {% for k, v in st.pains %}<div class="hbar"><span>{{ L(k) }}</span><div class="bar"><span style="width: {{ 100 * v / mx }}%"></span></div><span class="num">{{ v }}</span></div>{% endfor %}
+  </section>
+  <section class="card"><div class="card-head"><h3 class="card-title">How confusing (1 clear – 5 very confusing)</h3></div>
+    <canvas id="confusion" height="170"></canvas></section>
+  <section class="card"><div class="card-head"><h3 class="card-title">Where students get answers today</h3></div>
+    {% set mx = st.channels[0][1] %}
+    {% for k, v in st.channels %}<div class="hbar"><span>{{ L(k) }}</span><div class="bar"><span style="width: {{ 100 * v / mx }}%"></span></div><span class="num">{{ v }}</span></div>{% endfor %}
+  </section>
+  <section class="card"><div class="card-head"><h3 class="card-title">Willingness to pay (€, one-off)</h3></div>
+    <canvas id="wtp" height="170"></canvas></section>
+</div>
+
+<h2 class="card-title" style="margin:28px 0 12px">Consultancies and universities ({{ inst.n }} answers)</h2>
+<div class="grid g4">
+  {{ stat("Hours per week on pre-arrival questions", inst.hours_median, "median per institution", "mail", "approval") }}
+  {{ stat("Questions that repeat", inst.share_median ~ "%", "median share", "repeat") }}
+  {{ stat("Interested in a pilot", inst.interested.pct ~ "%", "95% CI " ~ inst.interested.lo ~ "–" ~ inst.interested.hi ~ "%", "handshake", "ok") }}
+  {{ stat("Monthly willingness to pay", "€" ~ inst.wtp_median | int, "median", "euro", "frozen") }}
+</div>
+
+<section class="card" style="margin-top:16px">
+  <div class="card-head"><h3 class="card-title">Proposed B2B pricing</h3>{{ badge("brand", "Recommendation") }}</div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Tier</th><th>Students per year</th><th class="num">Answers</th><th class="num">Price / month</th>
+      <th class="num">Would accept</th><th class="num">Hours saved / month</th><th class="num">Value / month</th><th class="num">Value ÷ price</th></tr></thead>
+    <tbody>{% for t in inst.tiers %}
+      <tr><td><strong>{{ t.name }}</strong></td><td>{{ t.range }}</td><td class="num">{{ t.n }}</td><td class="num"><strong>€{{ t.price }}</strong></td>
+        <td class="num">{{ t.accept }}%</td><td class="num">{{ t.saved_h_month }}</td><td class="num">€{{ t.value_eur }}</td><td class="num">{{ t.roi }}×</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  <details style="margin-top:12px" class="small muted"><summary>How this is calculated</summary>
+    <p style="margin-top:8px">Institutions are grouped by how many students they support. Each tier's price is set at the 40th percentile of
+      that group's stated monthly willingness to pay, so most of the group would accept it. Hours saved = median weekly hours on
+      pre-arrival questions × auto-answer rate ({{ (ins.auto_rate_used * 100) | round | int }}%{% if ins.auto_rate_measured %}, measured from the
+      assistant{% else %}, assumed until 20 questions are logged{% endif %}) × 4.33 weeks. Value assumes €{{ ins.counsellor_cost }} per counsellor hour.</p>
+  </details>
+</section>
+
+<div class="grid g2" style="margin-top:16px">
+  <section class="card"><div class="card-head"><h3 class="card-title">Preferred pricing model</h3></div><canvas id="models" height="180"></canvas></section>
+  <section class="card"><div class="card-head"><h3 class="card-title">Assistant usage so far</h3></div>
+    <ul class="list">
+      <li><span class="icon-tile t-ok bg-ok"><i data-lucide="bot"></i></span><div class="grow"><strong>{{ u.auto }} of {{ u.questions }}</strong>
+        <p class="xs muted">questions answered automatically ({{ (u.auto_rate * 100) | round | int }}%)</p></div></li>
+      <li><span class="icon-tile t-approval bg-approval"><i data-lucide="hourglass"></i></span><div class="grow"><strong>{{ u.open_tickets }} open, {{ u.answered_tickets }} answered</strong>
+        <p class="xs muted">questions escalated to counsellors</p></div></li>
+      <li><span class="icon-tile t-brand bg-brand"><i data-lucide="list-checks"></i></span><div class="grow"><strong>{{ u.tasks_done }} of {{ u.tasks_total }}</strong>
+        <p class="xs muted">timeline steps completed by students</p></div></li>
+    </ul></section>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+  const data = {
+    confusion: {{ ins.students.confusion_hist | tojson }},
+    wtp: {{ ins.students.wtp_bins | tojson }},
+    models: {{ ins.institutions.models | tojson }},
+  };
+  const labels = {{ {"per_student": L("per_student"), "subscription": L("subscription"), "setup_plus_subscription": L("setup_plus_subscription")} | tojson }};
+  let charts = [];
+  function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+  function draw() {
+    if (typeof Chart === "undefined") return;
+    charts.forEach(c => c.destroy()); charts = [];
+    const fg = css("--fg-muted"), line = css("--line"), brand = css("--brand");
+    Chart.defaults.color = fg; Chart.defaults.font.family = css("--font-sans");
+    const opts = { plugins: { legend: { display: false } }, scales: { x: { grid: { display: false } }, y: { grid: { color: line }, beginAtZero: true, ticks: { precision: 0 } } } };
+    charts.push(new Chart(confusion, { type: "bar", data: { labels: ["1", "2", "3", "4", "5"],
+      datasets: [{ data: data.confusion, backgroundColor: [css("--ok"), css("--ok"), fg, css("--blocked"), css("--blocked")], borderRadius: 6 }] }, options: opts }));
+    charts.push(new Chart(wtp, { type: "bar", data: { labels: data.wtp.map(d => d[0]),
+      datasets: [{ data: data.wtp.map(d => d[1]), backgroundColor: brand, borderRadius: 6 }] }, options: opts }));
+    charts.push(new Chart(models, { type: "doughnut", data: { labels: data.models.map(d => labels[d[0]] || d[0]),
+      datasets: [{ data: data.models.map(d => d[1]), backgroundColor: [brand, css("--frozen"), css("--ok")], borderColor: css("--surface") }] },
+      options: { plugins: { legend: { position: "right" } } } }));
+  }
+  draw(); document.addEventListener("themechange", draw);
+</script>
+{% endblock %}

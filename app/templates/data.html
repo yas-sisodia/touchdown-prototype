@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge %}
+{% block title %}Data{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Data</h1>
+  <p>Everything Touchdown runs on lives in one SQLite database: universities and their rules, the FAQ base, students, questions and surveys.
+    Edit it here, or download any table as CSV to work on it in Excel or Python.</p>
+</div>
+
+<section class="card">
+  <div class="card-head"><h2 class="card-title">Download tables (CSV)</h2></div>
+  <div class="row">{% for t in tables %}<a class="btn btn-ghost btn-sm" href="/api/export/{{ t }}.csv"><i data-lucide="download"></i>{{ t }}</a>{% endfor %}</div>
+</section>
+
+<div class="grid g2" style="margin-top:16px">
+  <form class="card" id="faqs" method="post" action="/admin/faqs">
+    <div class="card-head"><h2 class="card-title">Add an FAQ answer</h2></div>
+    <div class="field"><label for="fq">Question</label><input id="fq" name="question" required></div>
+    <div class="field"><label for="fa">Answer</label><textarea id="fa" name="answer" required></textarea></div>
+    <div class="field"><label for="ft">Keywords</label><input id="ft" name="tags" placeholder="words students might use"></div>
+    <div class="field"><label for="fu">Applies to</label><select id="fu" name="university_id"><option value="">All universities</option>
+      {% for u in universities %}<option value="{{ u.id }}">{{ u.name }}</option>{% endfor %}</select></div>
+    <div class="field"><button class="btn btn-primary" type="submit"><i data-lucide="plus"></i>Add answer</button></div>
+  </form>
+  <form class="card" id="rules" method="post" action="/admin/rules">
+    <div class="card-head"><h2 class="card-title">Add a pre-arrival step</h2></div>
+    <div class="grid g2">
+      <div class="field"><label for="rk">Step key</label><input id="rk" name="step_key" required placeholder="e.g. enrolment"></div>
+      <div class="field" style="margin-top:0"><label for="rc">Category</label><input id="rc" name="category" required value="University"></div>
+    </div>
+    <div class="field"><label for="rt">Title</label><input id="rt" name="title" required></div>
+    <div class="field"><label for="rd">Description</label><textarea id="rd" name="description" required></textarea></div>
+    <div class="grid g2">
+      <div class="field"><label for="rn">Days before semester start</label><input id="rn" name="days_before_start" type="number" required value="30"></div>
+      <div class="field" style="margin-top:14px"><label for="ru">University</label><select id="ru" name="university_id"><option value="">All (general rule)</option>
+        {% for u in universities %}<option value="{{ u.id }}">{{ u.name }}</option>{% endfor %}</select></div>
+    </div>
+    <p class="xs muted" style="margin-top:8px">A university step with the same key replaces the general one for that university's students. Negative days = after arrival. Applies to new timelines.</p>
+    <div class="field"><button class="btn btn-primary" type="submit"><i data-lucide="plus"></i>Add step</button></div>
+  </form>
+</div>
+
+<section class="card" style="margin-top:16px">
+  <div class="card-head"><h2 class="card-title">Pre-arrival rules ({{ rules | length }})</h2></div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Step</th><th>Applies to</th><th>Category</th><th class="num">Days before start</th></tr></thead>
+    <tbody>{% for r in rules %}<tr><td><strong>{{ r.title }}</strong><div class="xs muted mono">{{ r.step_key }}</div></td>
+      <td class="small">{{ r.university or "All universities" }}</td><td class="small">{{ r.category }}</td><td class="num">{{ r.days_before_start }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+
+<section class="card" style="margin-top:16px">
+  <div class="card-head"><h2 class="card-title">FAQ base ({{ faqs | length }})</h2></div>
+  <ul class="list">{% for f in faqs %}
+    <li><div class="grow stack-sm"><div class="row between"><strong>{{ f.question }}</strong>
+        <span class="row">{{ badge("brand", "Counsellor") if f.source == "counsellor" else badge("neutral", "Starter set") }}
+        <form method="post" action="/admin/faqs/{{ f.id }}/delete"><button class="icon-btn" type="submit" aria-label="Delete this answer"><i data-lucide="trash-2"></i></button></form></span></div>
+      <p class="small muted">{{ f.answer }}</p>
+      <p class="xs muted">{{ f.university or "All universities" }}{% if f.tags %} · keywords: {{ f.tags }}{% endif %}</p></div></li>
+  {% endfor %}</ul>
+</section>
+
+<section class="card" id="universities" style="margin-top:16px">
+  <div class="card-head"><h2 class="card-title">Universities</h2></div>
+  <ul class="list">{% for u in universities %}
+    <li><span class="icon-tile t-brand bg-brand"><i data-lucide="school"></i></span><div class="grow"><strong>{{ u.name }}</strong>
+      <p class="xs muted">{{ u.city }} · winter starts {{ u.winter_start }} · summer starts {{ u.summer_start }}</p><p class="small muted">{{ u.notes }}</p></div></li>
+  {% endfor %}</ul>
+  <form method="post" action="/admin/universities" class="grid g4" style="margin-top:12px; align-items:end">
+    <div><label for="un">Name</label><input id="un" name="name" required></div>
+    <div><label for="uc">City</label><input id="uc" name="city" required></div>
+    <div><label for="uw">Winter start (MM-DD)</label><input id="uw" name="winter_start" value="10-01" pattern="\d{2}-\d{2}"></div>
+    <div><button class="btn btn-primary" type="submit"><i data-lucide="plus"></i>Add university</button></div>
+  </form>
+</section>
+{% endblock %}

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Touchdown{% endblock %} · Touchdown</title>
+  <script>
+    // apply the saved theme before paint (same behaviour as the Leash panel)
+    try { if (localStorage.getItem("touchdown-theme") === "dark") document.documentElement.dataset.theme = "dark"; } catch (e) {}
+  </script>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+</head>
+<body>
+<a href="#main" class="sr-only">Skip to content</a>
+<header class="header">
+  <div class="header-inner">
+    <a href="/" class="logo"><span class="logo-mark" aria-hidden="true">T</span>Touchdown</a>
+    <nav class="nav" aria-label="Main">
+      {% set links = [("/", "home", "Overview"), ("/journey", "journey", "My journey"), ("/ask", "ask", "Ask"),
+                      ("/survey", "survey", "Survey"), ("/insights", "insights", "Insights"),
+                      ("/admin", "admin", "Counsellors"), ("/admin/data", "data", "Data")] %}
+      {% for href, key, label in links %}
+        <a href="{{ href }}" {% if active == key %}aria-current="page"{% endif %}>{{ label }}
+          {% if key == "admin" and open_tickets %}<span class="nav-count">{{ open_tickets }}<span class="sr-only"> open</span></span>{% endif %}
+        </a>
+      {% endfor %}
+    </nav>
+    <div class="header-right">
+      <p class="pill-status" title="{% if sample %}Survey charts include synthetic sample answers{% else %}Only real answers{% endif %}">
+        <span class="dot {% if not sample %}ok{% endif %}" aria-hidden="true"></span>{% if sample %}Sample data{% else %}Live data{% endif %}
+      </p>
+      <button class="icon-btn" id="theme" type="button" aria-label="Switch theme"><i data-lucide="moon"></i></button>
+    </div>
+  </div>
+</header>
+<main id="main">
+  {% block content %}{% endblock %}
+  <footer class="footer">Touchdown prototype · InnoConsult AWP project team · Demo data only: universities, rules and survey answers are examples.</footer>
+</main>
+<script>
+  lucide.createIcons();
+  const btn = document.getElementById("theme");
+  function syncIcon() {
+    btn.innerHTML = document.documentElement.dataset.theme === "dark" ? '<i data-lucide="sun"></i>' : '<i data-lucide="moon"></i>';
+    lucide.createIcons();
+  }
+  btn.addEventListener("click", () => {
+    const dark = document.documentElement.dataset.theme !== "dark";
+    if (dark) document.documentElement.dataset.theme = "dark"; else delete document.documentElement.dataset.theme;
+    try { localStorage.setItem("touchdown-theme", dark ? "dark" : "light"); } catch (e) {}
+    syncIcon();
+    document.dispatchEvent(new Event("themechange"));
+  });
+  syncIcon();
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>
