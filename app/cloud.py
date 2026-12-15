@@ -96,4 +96,12 @@ class FirestoreMirror:
 def firestore_client():
     """FIREBASE_KEY holds the contents of the service account key made by setup_firebase.sh."""
     from google.cloud import firestore
-    return firestore.Client.from_service_account_info(json.loads(os.environ["FIREBASE_KEY"]))
+    try:
+        key = json.loads(os.environ.get("FIREBASE_KEY", ""))
+        ok = isinstance(key, dict) and "private_key" in key
+    except ValueError:
+        ok = False
+    if not ok:   # never print the value: it may be a damaged but real key
+        raise SystemExit("FIREBASE_KEY is empty or not the key file's content. It must start with { and end with }. "
+                         "Copy it with: pbcopy < ~/touchdown-firebase-key.json")
+    return firestore.Client.from_service_account_info(key)

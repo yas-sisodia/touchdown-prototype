@@ -131,3 +131,11 @@ def test_outdated_instance_never_overwrites(store):
     assert sign_up(old, "second@example.com").status_code == 500    # id clash: refused, then reloaded
     assert sign_up(old, "second@example.com").status_code == 303
     assert {"first@example.com", "second@example.com"} <= {u["email"] for u in store.data["users"].values()}
+
+
+@pytest.mark.parametrize("value", ["", "~/touchdown-firebase-key.json", "{}"])
+def test_wrong_key_gives_a_clear_message(monkeypatch, value):
+    from app.cloud import firestore_client
+    monkeypatch.setenv("FIREBASE_KEY", value)
+    with pytest.raises(SystemExit, match="FIREBASE_KEY"):
+        firestore_client()

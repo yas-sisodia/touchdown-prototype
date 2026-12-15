@@ -121,7 +121,7 @@ app/
   seed.py         demo universities, rules, FAQs and synthetic surveys
   templates/      pages (Jinja)
   static/         stylesheet (white and red #C8102E theme, colours are tokens at the top)
-tests/            pytest suite (33 tests)
+tests/            pytest suite (36 tests)
 ```
 
 JSON endpoints: `POST /api/ask`, `GET /api/insights`, `GET /api/students/{id}`, `POST /api/tasks/{id}/toggle`,
