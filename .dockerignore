@@ -1,0 +1,7 @@
+# only these go into the container; never data/ (real accounts) or venv/
+*
+!app
+!requirements-cloud.txt
+!Dockerfile
+**/__pycache__
+**/.DS_Store

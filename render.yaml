@@ -1,0 +1,15 @@
+# Render blueprint: runs the Python app on the free plan. Data is in Firestore (app/cloud.py).
+services:
+  - type: web
+    name: touchdown
+    runtime: docker
+    plan: free          # always one instance, which app/cloud.py requires
+    region: frankfurt
+    healthCheckPath: /healthz
+    envVars:            # sync: false = Render asks for the value, it is never in the repository
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: FIREBASE_KEY
+        sync: false

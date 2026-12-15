@@ -97,7 +97,7 @@
     charts.push(new Chart(wtp, { type: "bar", data: { labels: data.wtp.map(d => d[0]),
       datasets: [{ data: data.wtp.map(d => d[1]), backgroundColor: brand, borderRadius: 6 }] }, options: opts }));
     charts.push(new Chart(models, { type: "doughnut", data: { labels: data.models.map(d => labels[d[0]] || d[0]),
-      datasets: [{ data: data.models.map(d => d[1]), backgroundColor: [brand, css("--frozen"), css("--ok")], borderColor: css("--surface") }] },
+      datasets: [{ data: data.models.map(d => d[1]), backgroundColor: [brand, fg, css("--line")], borderColor: css("--surface") }] },
       options: { plugins: { legend: { position: "right" } } } }));
   }
   draw(); document.addEventListener("themechange", draw);

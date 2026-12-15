@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Log in{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Log in</h1>
+  <p>Students see their own timeline and questions. Counsellors answer student queries. Admins manage data and accounts.</p>
+</div>
+<div class="grid g2">
+  <form class="card" method="post" action="/login" style="max-width:480px">
+    <div class="card-head"><h2 class="card-title">Your account</h2></div>
+    {% if error %}<div class="notice bg-blocked t-blocked" role="alert" style="margin-bottom:14px"><i data-lucide="circle-alert"></i><span>{{ error }}</span></div>{% endif %}
+    <input type="hidden" name="next" value="{{ next }}">
+    <div class="field"><label for="email">Email</label>
+      <input id="email" name="email" type="email" required autocomplete="email" value="{{ email }}" autofocus></div>
+    <div class="field"><label for="password">Password</label>
+      <input id="password" name="password" type="password" required autocomplete="current-password"></div>
+    <div class="field row between">
+      <button class="btn btn-primary" type="submit"><i data-lucide="log-in"></i>Log in</button>
+      <a class="small" href="/signup">New student? Create an account</a>
+    </div>
+  </form>
+  {% if demo_accounts %}
+  <aside class="card stack-sm">
+    <div class="card-head" style="margin:0"><h2 class="card-title">Demo accounts</h2></div>
+    <p class="small muted">Created on first start for trying the prototype. Remove them before real use.</p>
+    <ul class="list">
+      <li><span class="icon-tile t-brand bg-brand"><i data-lucide="graduation-cap"></i></span>
+        <div class="grow"><strong>Student</strong><p class="xs muted mono">aarav.demo@example.com · student123</p></div></li>
+      <li><span class="icon-tile t-approval bg-approval"><i data-lucide="headset"></i></span>
+        <div class="grow"><strong>Counsellor</strong><p class="xs muted mono">counsellor@touchdown.test · counsel123</p></div></li>
+      <li><span class="icon-tile t-frozen bg-frozen"><i data-lucide="shield"></i></span>
+        <div class="grow"><strong>Admin</strong><p class="xs muted mono">admin@touchdown.test · admin123</p></div></li>
+    </ul>
+  </aside>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Create account{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Create your student account</h1>
+  <p>Tell us where you are going. Touchdown builds your checklist with real due dates for your university and semester.</p>
+</div>
+<form class="card" method="post" action="/signup" style="max-width:720px">
+  <div class="card-head"><h2 class="card-title">Your details</h2></div>
+  {% if error %}<div class="notice bg-blocked t-blocked" role="alert" style="margin-bottom:14px"><i data-lucide="circle-alert"></i><span>{{ error }}</span></div>{% endif %}
+  <div class="grid g2">
+    <div class="field"><label for="name">Name</label>
+      <input id="name" name="name" required autocomplete="name" placeholder="First name" value="{{ form.name or '' }}"></div>
+    <div class="field"><label for="email">Email</label>
+      <input id="email" name="email" type="email" required autocomplete="email" placeholder="you@example.com" value="{{ form.email or '' }}"></div>
+    <div class="field"><label for="password">Password</label>
+      <input id="password" name="password" type="password" required minlength="8" autocomplete="new-password" placeholder="At least 8 characters"></div>
+    <div class="field"><label for="confirm">Repeat password</label>
+      <input id="confirm" name="confirm" type="password" required minlength="8" autocomplete="new-password"></div>
+    <div class="field"><label for="home_country">Coming from</label>
+      <select id="home_country" name="home_country">{% for c in ["India", "Nepal", "Bangladesh", "Other"] %}
+        <option {% if form.home_country == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="university_id">University</label>
+      <select id="university_id" name="university_id" required>
+        {% for u in universities %}<option value="{{ u.id }}" {% if form.university_id == u.id %}selected{% endif %}>{{ u.name }} ({{ u.city }})</option>{% endfor %}
+      </select></div>
+    <div class="field"><label for="term">Semester</label>
+      <select id="term" name="term">{% for t in terms %}
+        <option {% if form.term == t or (not form.term and loop.index == 2) %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></div>
+  </div>
+  <div class="field row between">
+    <button class="btn btn-primary" type="submit"><i data-lucide="user-plus"></i>Create account and build my timeline</button>
+    <a class="small" href="/login">Already have an account? Log in</a>
+  </div>
+  <p class="xs muted" style="margin-top:12px">Counsellor and admin accounts are created by an admin.</p>
+</form>
+{% endblock %}

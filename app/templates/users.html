@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge %}
+{% block title %}Users{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Users</h1>
+  <p>Students create their own account. Create counsellor and admin accounts here and give the person their password.</p>
+</div>
+{% if error %}<div class="notice bg-blocked t-blocked" role="alert" style="margin-bottom:16px"><i data-lucide="circle-alert"></i><span>{{ error }}</span></div>{% endif %}
+{% if ok %}<div class="notice bg-ok t-ok" style="margin-bottom:16px"><i data-lucide="circle-check"></i><span>{{ ok }}</span></div>{% endif %}
+<div class="grid g21">
+  <section class="card"><div class="card-head"><h2 class="card-title">All accounts</h2><span class="xs muted">{{ users | length }} accounts</span></div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Name</th><th>Role</th><th>Details</th><th></th></tr></thead>
+      <tbody>{% for u in users %}
+        <tr><td><strong>{{ u.name }}</strong><div class="xs muted">{{ u.email }}</div></td>
+          <td>{% if u.role == "admin" %}{{ badge("frozen", "Admin") }}{% elif u.role == "counsellor" %}{{ badge("approval", "Counsellor") }}{% else %}{{ badge("brand", "Student") }}{% endif %}</td>
+          <td class="small">{% if u.role == "student" %}{% if u.student_id %}<a href="/journey/{{ u.student_id }}">{{ u.university }}</a> · {{ u.term }}{% else %}<span class="muted">no timeline</span>{% endif %}
+            {% else %}{{ u.answered }} answered{% endif %}</td>
+          <td>{% if u.role != "student" and u.id != me.id %}
+            <form method="post" action="/admin/users/{{ u.id }}/role" class="row" style="flex-wrap:nowrap">
+              <label for="r{{ u.id }}" class="sr-only">Role for {{ u.name }}</label>
+              <select id="r{{ u.id }}" name="role" style="max-width:140px">
+                {% for r in ["counsellor", "admin"] %}<option value="{{ r }}" {% if u.role == r %}selected{% endif %}>{{ r | capitalize }}</option>{% endfor %}
+              </select>
+              <button class="btn btn-ghost btn-sm" type="submit">Save</button>
+            </form>{% elif u.id == me.id %}<span class="xs muted">you</span>{% endif %}</td></tr>
+      {% endfor %}</tbody></table></div>
+  </section>
+  <form class="card" method="post" action="/admin/users">
+    <div class="card-head"><h2 class="card-title">Add a staff account</h2></div>
+    <div class="field"><label for="name">Name</label><input id="name" name="name" required></div>
+    <div class="field"><label for="email">Email</label><input id="email" name="email" type="email" required></div>
+    <div class="field"><label for="password">Password</label><input id="password" name="password" type="password" minlength="8" required autocomplete="new-password"></div>
+    <div class="field"><label for="role">Role</label>
+      <select id="role" name="role"><option value="counsellor">Counsellor</option><option value="admin">Admin</option></select></div>
+    <div class="field"><button class="btn btn-primary" type="submit"><i data-lucide="user-plus"></i>Create account</button></div>
+  </form>
+</div>
+{% endblock %}

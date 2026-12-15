@@ -5,3 +5,7 @@ __pycache__/
 data/
 *.db
 .claude/
+venv/
+.DS_Store
+.firebase/
+*-debug.log

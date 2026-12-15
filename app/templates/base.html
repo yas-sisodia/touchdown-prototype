@@ -3,36 +3,56 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#c8102e">
   <title>{% block title %}Touchdown{% endblock %} · Touchdown</title>
   <script>
-    // apply the saved theme before paint (same behaviour as the Leash panel)
+    // apply the saved theme before paint
     try { if (localStorage.getItem("touchdown-theme") === "dark") document.documentElement.dataset.theme = "dark"; } catch (e) {}
   </script>
-  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/style.css?v=2">
   <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
 </head>
 <body>
 <a href="#main" class="sr-only">Skip to content</a>
 <header class="header">
-  <div class="header-inner">
+  <div class="banner"><div class="banner-inner">
     <a href="/" class="logo"><span class="logo-mark" aria-hidden="true">T</span>Touchdown</a>
-    <nav class="nav" aria-label="Main">
-      {% set links = [("/", "home", "Overview"), ("/journey", "journey", "My journey"), ("/ask", "ask", "Ask"),
-                      ("/survey", "survey", "Survey"), ("/insights", "insights", "Insights"),
-                      ("/admin", "admin", "Counsellors"), ("/admin/data", "data", "Data")] %}
-      {% for href, key, label in links %}
-        <a href="{{ href }}" {% if active == key %}aria-current="page"{% endif %}>{{ label }}
-          {% if key == "admin" and open_tickets %}<span class="nav-count">{{ open_tickets }}<span class="sr-only"> open</span></span>{% endif %}
-        </a>
-      {% endfor %}
-    </nav>
     <div class="header-right">
+      {% if user and user.role == "admin" %}
       <p class="pill-status" title="{% if sample %}Survey charts include synthetic sample answers{% else %}Only real answers{% endif %}">
         <span class="dot {% if not sample %}ok{% endif %}" aria-hidden="true"></span>{% if sample %}Sample data{% else %}Live data{% endif %}
       </p>
+      {% endif %}
+      {% if user %}
+        <span class="xs who" title="{{ user.email }}">{{ user.name }} · {{ user.role | capitalize }}</span>
+        <form method="post" action="/logout"><button class="btn btn-ghost btn-sm" type="submit"><i data-lucide="log-out"></i>Log out</button></form>
+      {% else %}
+        <a class="btn btn-ghost btn-sm" href="/login" {% if active == "login" %}aria-current="page"{% endif %}>Log in</a>
+        <a class="btn btn-primary btn-sm" href="/signup">Create account</a>
+      {% endif %}
       <button class="icon-btn" id="theme" type="button" aria-label="Switch theme"><i data-lucide="moon"></i></button>
     </div>
-  </div>
+  </div></div>
+  <nav class="nav" aria-label="Main">
+    {% set role = user.role if user else none %}
+    {% if role == "student" %}
+      {% set links = [("/", "home", "Overview"), ("/journey", "journey", "My journey"), ("/ask", "ask", "My questions"),
+                      ("/survey", "survey", "Survey")] %}
+    {% elif role == "counsellor" %}
+      {% set links = [("/", "home", "Overview"), ("/admin", "admin", "Student queries"), ("/journey", "journey", "Students"),
+                      ("/ask", "ask", "Test the assistant")] %}
+    {% elif role == "admin" %}
+      {% set links = [("/", "home", "Overview"), ("/admin", "admin", "Queries"), ("/journey", "journey", "Students"),
+                      ("/insights", "insights", "Insights"), ("/admin/data", "data", "Data"), ("/admin/users", "users", "Users")] %}
+    {% else %}
+      {% set links = [("/", "home", "Overview"), ("/survey", "survey", "Survey")] %}
+    {% endif %}
+    {% for href, key, label in links %}
+      <a href="{{ href }}" {% if active == key %}aria-current="page"{% endif %}>{{ label }}
+        {% if key == "admin" and open_tickets %}<span class="nav-count">{{ open_tickets }}<span class="sr-only"> open</span></span>{% endif %}
+      </a>
+    {% endfor %}
+  </nav>
 </header>
 <main id="main">
   {% block content %}{% endblock %}

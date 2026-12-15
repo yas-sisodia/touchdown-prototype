@@ -26,6 +26,8 @@ same questions by email again and again.
 | **Insights** | Demand validation with 95% confidence intervals, pain points, current channels, willingness to pay, and a **B2B pricing proposal** per institution size with estimated hours saved and value. | `/insights` |
 | **Data** | Edit universities, pre-arrival rules and FAQ answers; download every table as CSV for Excel or Python. | `/admin/data` |
 
+| **Accounts and roles** | Email + password log-in and student sign-up. Three views: **students** see only their own timeline and questions (with counsellor answers), **counsellors** answer and resolve escalated queries and see student timelines, **admins** also get insights, data, CSV export and staff accounts. | `/login`, `/signup`, `/admin/users` |
+
 This follows the offer's scope: a consulting website first, automation of repetitive queries, and a decision on a live
 AI agent later, once survey results and internal university data are available.
 
@@ -42,43 +44,88 @@ Needs Python 3.10 or newer. No GPU, no external services.
 
 ```powershell
 pip install -r requirements.txt
-python -m uvicorn app.main:app --port 8040
+python -m uvicorn app.main:app --port 8040 --reload --reload-dir app
 ```
+
+`--reload` restarts the server when the code changes. Without it, new pages answer `{"detail":"Not Found"}` until you
+restart it yourself.
 
 Then open http://localhost:8040. On Windows you can also run `.\run.ps1`.
 
 The database (`data/touchdown.db`, SQLite) is created and filled with demo data on first start. Delete the `data`
 folder to reset it.
 
+## Host it for free (Firebase + Render)
+
+No payment card. The data is stored in **Firestore** on Firebase's free Spark plan: one collection per table, visible in
+the Firebase console. The Python app itself runs on **Render's** free plan, because Firebase only runs server code on
+its paid plan.
+
+1. Create a project at https://console.firebase.google.com (stay on Spark). Install the tools with
+   `brew install --cask gcloud-cli` and `npm install -g firebase-tools`, then `gcloud auth login` and `firebase login`.
+2. Run `./setup_firebase.sh YOUR-PROJECT-ID`. It creates the database and saves a key to `~/touchdown-firebase-key.json`.
+3. Push this project to a GitHub repository.
+4. On https://dashboard.render.com choose **New > Blueprint** and pick that repository. Render reads `render.yaml` and
+   asks for `ADMIN_EMAIL`, `ADMIN_PASSWORD` (your own admin log-in, at least 8 characters) and `FIREBASE_KEY` (the whole
+   content of the key file; copy it with `pbcopy < ~/touchdown-firebase-key.json`).
+
+Render shows the public address. Every later push to GitHub updates the site. Good to know:
+
+- The app sleeps after 15 minutes without visitors; the next visit then takes up to a minute. Nothing is lost.
+- The demo accounts below do **not** exist there, because their passwords are public. Create counsellors at
+  `/admin/users`. The demo students and sample survey answers are still filled in.
+- The local `data/touchdown.db` is not uploaded.
+- Edit data in the app, not in the Firebase console: the app keeps a working copy in memory and only reads the console's
+  version when it restarts. Each start reads every row, and the free quota is limited per day, so this suits a demo,
+  not thousands of students.
+
+## Accounts
+
+Passwords are hashed with PBKDF2-SHA256 (200,000 rounds, random salt). A log-in sets an HttpOnly session cookie
+valid for 14 days; only a SHA-256 hash of the cookie token is stored. Students sign up themselves at `/signup`, which
+also builds their timeline. Counsellor and admin accounts are created by an admin at `/admin/users`.
+
+Demo accounts created on first start (remove them before real use):
+
+| Role | Email | Password |
+|---|---|---|
+| Student (Aarav; also `diya.demo@` and `kabir.demo@`) | `aarav.demo@example.com` | `student123` |
+| Counsellor | `counsellor@touchdown.test` | `counsel123` |
+| Admin | `admin@touchdown.test` | `admin123` |
+
+The overview and survey pages stay public so survey links work without an account.
+
 ## Demo script (5 minutes)
 
 1. **Overview** – the problem in one sentence and the live numbers.
-2. **My journey** → open *Aarav (demo)*: timeline with real due dates for Nordstadt, including the university's own
+2. Log in as the demo student. **My journey** shows *Aarav (demo)*: timeline with real due dates for Nordstadt, including the university's own
    semester-fee deadline. Tick a step and watch the progress bar.
-3. **Ask** (from Aarav's page) – ask "How long does the visa take?" (answered) and "Can I bring my scooter from India?"
+3. **My questions** (from Aarav's page) – ask "How long does the visa take?" (answered) and "Can I bring my scooter from India?"
    (sent to a counsellor).
-4. **Counsellors** – answer the scooter question with *Add to FAQ* ticked. Go back to **Ask** and ask it again: now
-   it is answered automatically.
-5. **Survey** → fill in the institution survey, then **Insights**: the numbers and the pricing table update.
+4. Log out and log in as the counsellor. **Student queries** – answer the scooter question with *Add to FAQ* ticked. Go back to **Ask** and ask it again: now
+   it is answered automatically, and Aarav sees the counsellor's answer under *Questions I asked*.
+5. Log in as the admin. **Survey** → fill in the institution survey, then **Insights**: the numbers and the pricing table update.
 6. **Data** – download `survey_students.csv` to show the raw data.
 
 ## Project structure
 
 ```
 app/
-  main.py         routes and JSON API
+  main.py         routes, role checks and JSON API
+  auth.py         accounts, password hashing, sessions
   db.py           SQLite schema and helpers
+  cloud.py        stores the data in Firestore when hosted
   journey.py      personal timeline from the rules table
   faq_engine.py   TF-IDF matching, coverage check, escalation
   insights.py     survey statistics, Wilson intervals, pricing tiers
   seed.py         demo universities, rules, FAQs and synthetic surveys
   templates/      pages (Jinja)
-  static/         stylesheet (design system from the team's Leash control panel)
-tests/            pytest suite (19 tests)
+  static/         stylesheet (white and red #C8102E theme, colours are tokens at the top)
+tests/            pytest suite (33 tests)
 ```
 
 JSON endpoints: `POST /api/ask`, `GET /api/insights`, `GET /api/students/{id}`, `POST /api/tasks/{id}/toggle`,
-`GET /api/export/{table}.csv`.
+`GET /api/export/{table}.csv`. All of them need a logged-in session cookie.
 
 ## Tests
 
@@ -88,7 +135,6 @@ python -m pytest -q
 
 ## Not in the prototype yet
 
-- Log-in and roles (the counsellor pages are open in this demo).
+- Password reset and email verification.
 - Email notifications for answered tickets and upcoming deadlines.
 - Real partner-university rules and the real survey data.
-- Hosting (it runs locally; any Python host works).

@@ -1,13 +1,13 @@
 {% extends "base.html" %}
-{% block title %}My journey{% endblock %}
+{% block title %}Students{% endblock %}
 {% block content %}
 <div class="page-head">
-  <h1>Start your journey</h1>
-  <p>Tell us where you are going. Touchdown builds your checklist with real due dates for your university and semester.</p>
+  <h1>Students</h1>
+  <p>Open a student's timeline, or add a timeline for a student who has no account yet. Students can also sign up themselves.</p>
 </div>
 <div class="grid g2">
   <form class="card" method="post" action="/journey">
-    <div class="card-head"><h2 class="card-title">Your details</h2></div>
+    <div class="card-head"><h2 class="card-title">Add a student timeline</h2></div>
     <div class="field"><label for="name">Name</label><input id="name" name="name" required placeholder="First name"></div>
     <div class="field"><label for="email">Email</label><input id="email" name="email" type="email" required placeholder="you@example.com"></div>
     <div class="field"><label for="home_country">Coming from</label>
@@ -18,10 +18,10 @@
       </select></div>
     <div class="field"><label for="term">Semester</label>
       <select id="term" name="term">{% for t in terms %}<option {% if loop.index == 2 %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></div>
-    <div class="field"><button class="btn btn-primary" type="submit"><i data-lucide="route"></i>Build my timeline</button></div>
+    <div class="field"><button class="btn btn-primary" type="submit"><i data-lucide="route"></i>Build timeline</button></div>
   </form>
   <section class="card">
-    <div class="card-head"><h2 class="card-title">Students already on Touchdown</h2></div>
+    <div class="card-head"><h2 class="card-title">Students on Touchdown</h2></div>
     <ul class="list">
       {% for s in students %}
       <li><span class="icon-tile t-brand bg-brand"><i data-lucide="user"></i></span>

@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Not allowed{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>This page isn't for your account</h1>
+  <p>You are logged in as {{ user.name }} ({{ user.role }}). {% if user.role == "student" %}Students can see their own timeline and questions.{% elif user.role == "counsellor" %}Counsellors can see student queries and timelines; data and accounts are for admins.{% endif %}</p>
+</div>
+<a class="btn btn-primary" href="{{ '/journey' if user.role == 'student' else '/admin' }}"><i data-lucide="arrow-left"></i>Go to my start page</a>
+{% endblock %}

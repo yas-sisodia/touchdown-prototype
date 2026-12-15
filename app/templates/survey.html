@@ -20,7 +20,7 @@
 </nav>
 {% if thanks %}
 <div class="notice bg-ok t-ok" style="margin-bottom:16px"><i data-lucide="circle-check"></i>
-  <span>Thank you, your answer is saved. <a href="/insights">See the insights</a>.</span></div>
+  <span>Thank you, your answer is saved.{% if user and user.role == "admin" %} <a href="/insights">See the insights</a>.{% endif %}</span></div>
 {% endif %}
 
 {% if kind == "student" %}

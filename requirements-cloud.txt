@@ -1,0 +1,6 @@
+# installed in the hosted container, and needed for tests/test_cloud.py
+fastapi>=0.110
+uvicorn[standard]>=0.29
+jinja2>=3.1
+python-multipart>=0.0.9
+google-cloud-firestore>=2.16

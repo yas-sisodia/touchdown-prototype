@@ -1,6 +1,7 @@
 """SQLite database: schema, connection helper and small query helpers."""
 import os
 import sqlite3
+import threading
 from contextlib import contextmanager
 
 DB_PATH = os.environ.get("TOUCHDOWN_DB", os.path.join(os.path.dirname(__file__), "..", "data", "touchdown.db"))
@@ -103,13 +104,42 @@ CREATE TABLE IF NOT EXISTS survey_institutions (
     preferred_model TEXT NOT NULL,   -- per_student | subscription | setup_plus_subscription
     interest INTEGER NOT NULL        -- 1..5
 );
+
+-- Accounts. role: student | counsellor | admin. A student account is linked to its timeline (students row).
+CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    email TEXT NOT NULL UNIQUE,      -- stored lower-case
+    password_hash TEXT NOT NULL,     -- pbkdf2_sha256$iterations$salt$hash
+    role TEXT NOT NULL CHECK (role IN ('student', 'counsellor', 'admin')),
+    student_id INTEGER REFERENCES students(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- Only a SHA-256 hash of the cookie token is stored.
+CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    expires_at TEXT NOT NULL
+);
 """
+
+
+class Connection(sqlite3.Connection):
+    """One connection is shared by all request threads, so write transactions take turns."""
+    mirror = None   # set by cloud.FirestoreMirror when the data lives in Firestore
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.write_lock = threading.RLock()
 
 
 def connect(path: str | None = None) -> sqlite3.Connection:
     path = path or DB_PATH
-    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-    conn = sqlite3.connect(path, check_same_thread=False)
+    if path != ":memory:":
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    conn = sqlite3.connect(path, check_same_thread=False, factory=Connection)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     return conn
@@ -117,17 +147,25 @@ def connect(path: str | None = None) -> sqlite3.Connection:
 
 def init(conn: sqlite3.Connection) -> None:
     conn.executescript(SCHEMA)
+    # databases created before log-in existed: record which counsellor answered a ticket
+    if "answered_by" not in {r[1] for r in conn.execute("PRAGMA table_info(tickets)")}:
+        conn.execute("ALTER TABLE tickets ADD COLUMN answered_by INTEGER REFERENCES users(id) ON DELETE SET NULL")
     conn.commit()
 
 
 @contextmanager
 def tx(conn: sqlite3.Connection):
-    try:
-        yield conn
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
+    with conn.write_lock:
+        try:
+            yield conn
+            if conn.mirror:
+                conn.mirror.flush(conn)
+            conn.commit()
+        except Exception as e:
+            conn.rollback()
+            if conn.mirror:
+                conn.mirror.recover(conn, e)
+            raise
 
 
 def rows(conn, sql, params=()):

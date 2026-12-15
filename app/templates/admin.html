@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% from "_macros.html" import stat, badge %}
-{% block title %}Counsellors{% endblock %}
+{% block title %}Student queries{% endblock %}
 {% block content %}
 <div class="page-head">
-  <h1>Counsellor dashboard</h1>
+  <h1>Student queries</h1>
   <p>Questions the assistant could not answer, and which students are falling behind.</p>
 </div>
 <div class="grid g4">
@@ -26,6 +26,7 @@
         <p class="xs muted">#{{ t.id }} · {{ t.student or "Anonymous visitor" }}{% if t.university %} · {{ t.university }}{% endif %} · best FAQ match {{ t.score }} · {{ t.asked_at }}</p>
         {% if t.status == "answered" %}
           <p class="small">{{ t.answer }}</p>
+          <p class="xs muted">answered {{ t.answered_at }}{% if t.answered_by_name %} by {{ t.answered_by_name }}{% endif %}</p>
         {% else %}
           <form method="post" action="/admin/tickets/{{ t.id }}" class="stack-sm">
             <label for="a{{ t.id }}" class="sr-only">Answer</label>
@@ -37,7 +38,7 @@
                 <option value="">For all universities</option>
                 {% for u in universities %}<option value="{{ u.id }}">Only {{ u.name }}</option>{% endfor %}
               </select>
-              <button class="btn btn-primary btn-sm" type="submit"><i data-lucide="send"></i>Send answer</button>
+              <button class="btn btn-primary btn-sm" type="submit"><i data-lucide="send"></i>Answer and resolve</button>
             </div>
           </form>
         {% endif %}

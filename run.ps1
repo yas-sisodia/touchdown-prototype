@@ -3,4 +3,4 @@
 Set-Location $PSScriptRoot
 python -m pip install -q -r requirements.txt
 Start-Process "http://localhost:8040"
-python -m uvicorn app.main:app --port 8040
+python -m uvicorn app.main:app --port 8040 --reload --reload-dir app

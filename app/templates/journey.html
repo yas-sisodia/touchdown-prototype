@@ -6,12 +6,12 @@
 <div class="page-head row between">
   <div><h1>{{ s.name }}'s journey</h1>
     <p>{{ s.university }}, {{ s.city }} · {{ s.term }} · semester starts {{ s.start_date }}</p></div>
-  <a class="btn btn-ghost" href="/ask?student={{ s.id }}"><i data-lucide="message-circle-question"></i>Ask about my steps</a>
+  <a class="btn btn-ghost" href="/ask?student={{ s.id }}"><i data-lucide="message-circle-question"></i>{{ "Ask about my steps" if user.role == "student" else "Test answers for this student" }}</a>
 </div>
 
 <div class="grid g3">
   <div class="card stat"><span class="label">Progress</span><div class="value" id="pct">{{ tl.progress }}%</div>
-    <div class="bar ok" style="margin-top:10px"><span id="bar" style="width: {{ tl.progress }}%"></span></div>
+    <div class="bar" style="margin-top:10px"><span id="bar" style="width: {{ tl.progress }}%"></span></div>
     <div class="sub"><span id="done">{{ tl.done }}</span> of {{ tl.total }} steps done</div></div>
   <div class="card stat"><span class="label">Next step</span>
     <div class="value" style="font-size:18px">{{ tl.next.title if tl.next else "All done" }}</div>

@@ -2,11 +2,11 @@
 {% block title %}Ask{% endblock %}
 {% block content %}
 <div class="page-head">
-  <h1>Ask a question</h1>
-  <p>{% if student %}Answers for {{ student.name }} at {{ student.university }}.{% else %}General answers. Open a student's journey to get university-specific answers.{% endif %}
+  <h1>{{ "My questions" if user.role == "student" else "Ask a question" }}</h1>
+  <p>{% if student %}Answers for {{ student.name }} at {{ student.university }}.{% else %}General answers. Open a student's journey to test university-specific answers.{% endif %}
     If we are not sure, a counsellor answers instead.</p>
 </div>
-<div class="grid g2" style="grid-template-columns: 2fr 1fr">
+<div class="grid g21">
   <section class="card">
     <div class="card-head"><h2 class="card-title">Touchdown assistant</h2></div>
     <div class="chat" id="chat" aria-live="polite">
@@ -25,6 +25,32 @@
       <span>No AI model is used: answers come from a checked FAQ base, so nothing is made up. Unmatched questions go to a counsellor.</span></div>
   </aside>
 </div>
+
+{% if user.role == "student" %}
+<section class="card" id="mine" style="margin-top:16px">
+  <div class="card-head"><h2 class="card-title">Questions I asked</h2>
+    <span class="xs muted">Counsellor answers show up here</span></div>
+  <ul class="list">
+  {% for q in mine %}
+    <li>
+      {% set answered = q.auto_answered or q.status == "answered" %}
+      <span class="icon-tile {{ 't-ok bg-ok' if answered else 't-approval bg-approval' }}"><i data-lucide="{{ 'circle-check' if answered else 'hourglass' }}"></i></span>
+      <div class="grow stack-sm">
+        <div class="row between"><strong>"{{ q.text }}"</strong>
+          {% if q.auto_answered %}<span class="badge t-ok bg-ok"><i data-lucide="bot"></i>Answered from FAQ</span>
+          {% elif q.status == "answered" %}<span class="badge t-ok bg-ok"><i data-lucide="headset"></i>Answered by {{ q.counsellor or "a counsellor" }}</span>
+          {% else %}<span class="badge t-approval bg-approval"><i data-lucide="hourglass"></i>Waiting for a counsellor</span>{% endif %}</div>
+        {% if q.auto_answered %}<p class="small">{{ q.faq_answer }}</p>
+        {% elif q.status == "answered" %}<p class="small">{{ q.answer }}</p>{% endif %}
+        <p class="xs muted">asked {{ q.created_at }}{% if q.answered_at %} · answered {{ q.answered_at }}{% endif %}</p>
+      </div>
+    </li>
+  {% else %}
+    <li class="muted">You haven't asked anything yet.</li>
+  {% endfor %}
+  </ul>
+</section>
+{% endif %}
 {% endblock %}
 {% block scripts %}
 <script>
@@ -44,7 +70,7 @@
       bubble("bot", `${esc(r.answer)}<div class="meta"><span class="badge t-ok bg-ok"><i data-lucide="circle-check"></i>Answered from FAQ</span>
         <span class="xs muted">matched "${esc(r.matched_question)}" · score ${r.score}</span></div>`);
     } else {
-      bubble("bot", `I'm not sure enough to answer that, so I've passed it to a counsellor (ticket #${r.ticket_id}). You'll get a reply by email.
+      bubble("bot", `I'm not sure enough to answer that, so I've passed it to a counsellor (ticket #${r.ticket_id}). Their answer will appear under "Questions I asked".
         <div class="meta"><span class="badge t-approval bg-approval"><i data-lucide="hourglass"></i>Sent to a counsellor</span>
         <span class="xs muted">best match score ${r.score}</span></div>`);
     }
