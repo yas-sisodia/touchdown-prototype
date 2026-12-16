@@ -199,7 +199,7 @@ def test_order_counsellor_then_website_then_general_faq(client, uni):
 
 
 def test_other_universities_never_see_it(client, uni):
-    other = db.scalar(client.conn, "SELECT id FROM universities WHERE name LIKE 'Nordstadt%'")
+    other = db.scalar(client.conn, "SELECT id FROM universities WHERE name LIKE 'Aalen%'")
     student(client, other)
     assert not ask(client, "When is the application deadline for Biology?")["website"]
 
@@ -285,3 +285,83 @@ def test_survives_a_restart_on_firestore(web, monkeypatch):
     assert c2.service.lookup("What fees do I have to pay?", uid)
     back = create_app(firestore=store, uni_sync=False)         # and back again
     assert db.scalar(back.state.conn, "SELECT COUNT(*) FROM universities WHERE id = ?", (uid,)) == 1
+
+
+PROGRAMME = """<html><title>{name} | Test University</title><body><main><h1>{name}</h1><p>Language</p><p>{language}</p>
+<p>Application deadline</p><p>{deadline}</p><p>Duration of Study</p><p>3 semester (Full time)</p></main></body></html>"""
+
+
+def test_degree_programme_pages_only_answer_for_their_programme(client, web):
+    web.pages["/"] = HOME.replace("</main>", "".join(f'<a href="/en/study-programmes/it/{p}/">x</a>' for p in (
+        "master/data-analytics", "bachelor/robotics", "master/data-analytics/curriculum")) + "</main>")
+    web.pages["/en/study-programmes/it/master/data-analytics/"] = PROGRAMME.format(name="Data Analytics", language="English", deadline="15.12.2099")
+    web.pages["/en/study-programmes/it/bachelor/robotics/"] = PROGRAMME.format(name="Robotics", language="German", deadline="15.07.2099")
+    client.post("/admin/websites", data={"name": "Test University", "website": "www.test.example"})
+    s = db.one(client.conn, "SELECT * FROM uni_sites WHERE url LIKE '%test.example%'")
+    assert client.service.sync(s["id"]) is None
+    titles = {p["title"] for p in db.rows(client.conn, "SELECT title FROM uni_pages WHERE url LIKE '%programmes%'")}
+    assert titles == {"Data Analytics (Master)", "Robotics (Bachelor)"}
+    look = lambda q: json.dumps(client.service.lookup(q, s["university_id"]))
+    assert "15.12.2099" in look("application deadline data analytics") and "15.07" not in look("application deadline data analytics")
+    assert "15.12.2099" not in look("When is the application deadline?")
+
+
+def new_student(c, email="lee@example.com", **more):
+    c.cookies.clear()
+    y = date.today().year
+    return c.post("/signup", follow_redirects=False, data={"name": "Lee", "email": email, "password": "password1", "confirm": "password1",
+        "university_id": "new", "term": f"WS {y + 1}/{str(y + 2)[2:]}", "uni_name": "Test University", "uni_website": "www.test.example", **more})
+
+
+def test_lists_show_only_universities_with_a_website(client):
+    client.cookies.clear()
+    page = client.get("/signup").text
+    assert "Aalen University" in page and "Nordstadt" not in page and "Another university" in page
+
+
+def test_student_adds_a_university_at_sign_up(client):
+    r = new_student(client)
+    assert r.status_code == 303, r.text
+    s = db.one(client.conn, "SELECT * FROM uni_sites WHERE url LIKE '%test.example%'")
+    assert s["suggested"] == 1 and s["id"] in client.service.wanted
+    assert "Test University" in client.get("/journey").text and "Test University" in client.get("/ask").text
+    assert client.service.sync(s["id"]) is None
+    assert "199" in ask(client, "What fees do I have to pay?")["answer"]
+    client.cookies.clear()
+    assert "Test University" not in client.get("/signup").text              # not for others until an admin agrees
+    client.post("/login", data=ADMIN)
+    assert "Added by a student" in client.get("/admin/websites").text
+    client.post(f"/admin/websites/{s['id']}/confirm")
+    client.cookies.clear()
+    assert "Test University" in client.get("/signup").text
+
+
+def test_second_student_with_the_same_university_shares_it(client):
+    new_student(client)
+    assert new_student(client, "kim@example.com", uni_name="Test Uni", uni_website="test.example/en").status_code == 303
+    assert db.scalar(client.conn, "SELECT COUNT(*) FROM uni_sites WHERE url LIKE '%test.example%'") == 1
+    assert db.scalar(client.conn, "SELECT COUNT(DISTINCT university_id) FROM students WHERE name = 'Lee'") == 1
+
+
+@pytest.mark.parametrize("more,message", [
+    ({"uni_website": "localhost"}, "public website"), ({"uni_website": ""}, "website"), ({"uni_name": "1"}, "full name"),
+    ({"email": "bad"}, "email"), ({"university_id": "1"}, "Pick a university"), ({"university_id": "x"}, "Pick a university")])
+def test_wrong_details_add_nothing_and_keep_the_form(client, more, message):
+    before = db.scalar(client.conn, "SELECT COUNT(*) FROM universities")
+    r = new_student(client, **more)
+    assert r.status_code == 400 and message in r.text and 'value="Lee"' in r.text
+    assert db.scalar(client.conn, "SELECT COUNT(*) FROM universities") == before
+
+
+def test_students_cannot_add_endless_universities(client, monkeypatch):
+    monkeypatch.setattr(service, "SUGGESTIONS_PER_DAY", 0)
+    assert "tomorrow" in new_student(client).text
+
+
+def test_staff_add_a_student_with_a_new_university(client):
+    y = date.today().year
+    data = {"name": "Lee", "email": "lee@example.com", "university_id": "new", "term": f"SS {y + 1}", "uni_name": "Test University", "uni_website": "localhost"}
+    r = client.post("/journey", data=data)
+    assert r.status_code == 400 and "public website" in r.text and 'value="Lee"' in r.text
+    assert client.post("/journey", data={**data, "uni_website": "test.example"}).status_code == 200
+    assert db.scalar(client.conn, "SELECT suggested FROM uni_sites WHERE url LIKE '%test.example%'") == 0

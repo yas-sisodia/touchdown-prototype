@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_university.html" import university_field, new_university %}
 {% block title %}Create account{% endblock %}
 {% block content %}
 <div class="page-head">
@@ -20,14 +21,12 @@
     <div class="field"><label for="home_country">Coming from</label>
       <select id="home_country" name="home_country">{% for c in ["India", "Nepal", "Bangladesh", "Other"] %}
         <option {% if form.home_country == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></div>
-    <div class="field"><label for="university_id">University</label>
-      <select id="university_id" name="university_id" required>
-        {% for u in universities %}<option value="{{ u.id }}" {% if form.university_id == u.id %}selected{% endif %}>{{ u.name }} ({{ u.city }})</option>{% endfor %}
-      </select></div>
+    <div class="field">{{ university_field(universities, form, uni_sync) }}</div>
     <div class="field"><label for="term">Semester</label>
       <select id="term" name="term">{% for t in terms %}
         <option {% if form.term == t or (not form.term and loop.index == 2) %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></div>
   </div>
+  {{ new_university(form, uni_sync) }}
   <div class="field row between">
     <button class="btn btn-primary" type="submit"><i data-lucide="user-plus"></i>Create account and build my timeline</button>
     <a class="small" href="/login">Already have an account? Log in</a>

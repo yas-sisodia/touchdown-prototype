@@ -30,6 +30,7 @@ EVERY = timedelta(hours=24)
 RETRY = timedelta(hours=1)      # after a failed visit
 TOO_OLD = timedelta(days=14)    # no successful visit for this long: stop answering from the copy
 POLL_SECONDS = 60
+SUGGESTIONS_PER_DAY = 10        # universities that students may add, all together
 EXAMPLE = {"name": "Aalen University (HS Aalen)", "city": "Aalen", "url": "https://www.hs-aalen.de/",
            # lectures: "mid-March" and "beginning of October" according to its website
            "winter_start": "10-01", "summer_start": "03-15"}
@@ -44,7 +45,8 @@ CREATE TABLE IF NOT EXISTS uni_sites (
     last_ok TEXT,
     error TEXT,
     changes TEXT NOT NULL DEFAULT '{}',   -- JSON: what the last visit that changed anything found
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    suggested INTEGER NOT NULL DEFAULT 0  -- 1: added by a student at sign-up, other students cannot pick it until an admin agrees
 );
 CREATE TABLE IF NOT EXISTS uni_pages (
     id INTEGER PRIMARY KEY,
@@ -117,6 +119,9 @@ def valid_day(mmdd: str) -> bool:
 class Service:
     def __init__(self, conn, new_site=fetch.Site):
         self.conn, self.new_site = conn, new_site
+        if "suggested" not in {r[1] for r in conn.execute("PRAGMA table_info(uni_sites)")}:      # an older database
+            conn.execute("ALTER TABLE uni_sites ADD COLUMN suggested INTEGER NOT NULL DEFAULT 0")
+            conn.commit()
         self.stop, self.wake = threading.Event(), threading.Event()
         self.running = None             # id of the site being read now
         self.wanted = set()             # sites an admin asked to read now
@@ -214,6 +219,7 @@ class Service:
                     kept.add(url)
                 elif status == 200 and kind in ("text/html", "application/xhtml+xml") and final not in pages:
                     title, sections = fetch.read_page(html)
+                    title = fetch.programme_title(final, title)
                     # boxes repeated on every page ("Contact") are kept once
                     sections = [s for s in sections if (s["heading"], s["text"]) not in texts]
                     texts |= {(s["heading"], s["text"]) for s in sections}
@@ -321,7 +327,7 @@ class Service:
 
     # ---------- adding a university ----------
     def add(self, name: str, website: str, city: str = "", winter: str = "10-01", summer: str = "04-01",
-            visit: bool = True) -> int:
+            visit: bool = True, suggested: bool = False) -> int:
         """Adds the university (or finds it by name) and its website; the scheduler then reads it."""
         name, city, url = " ".join(name.split()), city.strip(), fetch.normalise_url(website)
         if not name:
@@ -341,9 +347,36 @@ class Service:
             uid = uni["id"] if uni else self.conn.execute(
                 "INSERT INTO universities (name, city, winter_start, summer_start, notes) VALUES (?,?,?,?,?)",
                 (name, city, winter, summer, "Answers come from " + fetch.base_host(url))).lastrowid
-            sid = self.conn.execute("INSERT INTO uni_sites (university_id, url) VALUES (?,?)", (uid, url)).lastrowid
+            sid = self.conn.execute("INSERT INTO uni_sites (university_id, url, suggested) VALUES (?,?,?)",
+                                    (uid, url, int(suggested))).lastrowid
         self.request(sid)
         return sid
+
+    def find_or_add(self, name: str, website: str, city: str = "", suggested: bool = True) -> int:
+        """For the sign-up and student forms: the university's id. One that is already here is used as it is, never changed."""
+        name, url = " ".join(name.split())[:150], fetch.normalise_url(website)
+        if len(re.findall(r"[^\W\d_]", name)) < 3:
+            raise fetch.SiteError("Enter the full name of your university.")
+        for s in db.rows(self.conn, "SELECT university_id, url FROM uni_sites"):
+            if fetch.base_host(s["url"]) == fetch.base_host(url):
+                return s["university_id"]
+        for u in db.rows(self.conn, "SELECT id, name FROM universities"):
+            if u["name"].lower() == name.lower():
+                if suggested:
+                    return u["id"]
+                break
+        if suggested and db.scalar(self.conn, "SELECT COUNT(*) FROM uni_sites WHERE suggested = 1"
+                                              " AND created_at > datetime('now', '-1 day')") >= SUGGESTIONS_PER_DAY:
+            raise fetch.SiteError("Many universities were added today, so no more can be added right now. Please try again tomorrow.")
+        sid = self.add(name, website, city[:80], suggested=suggested)
+        return db.scalar(self.conn, "SELECT university_id FROM uni_sites WHERE id = ?", (sid,))
+
+    def choices(self, own: int | None = None) -> list[dict]:
+        """The universities for the drop-down lists: those with a website, and the student's own if they suggested it.
+        All of them when no website is connected."""
+        out = db.rows(self.conn, """SELECT u.*, s.suggested FROM universities u JOIN uni_sites s ON s.university_id = u.id
+                                    WHERE s.suggested = 0 OR u.id = ? ORDER BY u.name""", (own,))
+        return out or db.rows(self.conn, "SELECT * FROM universities ORDER BY name")
 
     def _first_visit(self, url: str, city: str) -> tuple[str, str]:
         site = self.new_site(url)
@@ -410,7 +443,7 @@ def routes(app, service: Service, page, require, assistant=None):
             service.add(name, website, city, winter_start, summer_start)
         except fetch.SiteError as e:
             return back(error=str(e), name=name, website=website)
-        return back(ok=f"{name.strip()} was added. Its website is being read now; this takes one to three minutes.")
+        return back(ok=f"{name.strip()} was added. Its website is being read now; this takes a few minutes.")
 
     @app.get("/admin/websites/{sid}", response_class=HTMLResponse)
     def website_detail(request: Request, sid: int, q: str = ""):
@@ -447,6 +480,15 @@ def routes(app, service: Service, page, require, assistant=None):
         with db.tx(conn):
             conn.execute("UPDATE uni_sites SET paused = 1 - paused WHERE id = ?", (one_site(sid)["id"],))
         return back()
+
+    @app.post("/admin/websites/{sid}/confirm")
+    def confirm_website(request: Request, sid: int):
+        """A university that a student added: from now on every student can pick it."""
+        require(request, "admin")
+        site = one_site(sid)
+        with db.tx(conn):
+            conn.execute("UPDATE uni_sites SET suggested = 0 WHERE id = ?", (sid,))
+        return back(ok=f"{site['name']} is now in the list for all students.")
 
     @app.post("/admin/websites/{sid}/remove")
     def remove_website(request: Request, sid: int):

@@ -21,7 +21,7 @@ DONE = {"answered": "The answer was sent. The student sees it under \"Questions 
 NUMBER = {"delete": "moved to the bin. You can restore from there.", "restore": "restored.", "purge": "deleted forever."}
 
 
-def routes(app, conn, page, require, website, assistant):
+def routes(app, conn, page, require, website, assistant, choices):
     def back(show: str, q: str = "", **more):
         args = {"show": show if show in TABS else "open", **({"q": q} if q else {}), **more}
         return RedirectResponse(f"/admin?{urlencode(args)}#tickets", status_code=303)
@@ -57,7 +57,7 @@ def routes(app, conn, page, require, website, assistant):
         message = DONE.get(done) or (f"{n} {'question was' if n == 1 else 'questions were'} {NUMBER[done]}" if done in NUMBER else "")
         return page(request, "admin.html", "admin", stats=insights.usage(conn), tickets=tickets, tabs=tabs, show=show, q=q,
                     message=message, can_search=assistant is not None, recent=recent, students=students,
-                    universities=db.rows(conn, "SELECT * FROM universities ORDER BY name"))
+                    universities=choices())
 
     @app.post("/admin/queries")
     def change_many(request: Request, action: str = Form(...), ids: list[int] = Form([]), show: str = Form("open"), q: str = Form("")):

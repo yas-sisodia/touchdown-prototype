@@ -10,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import db
-from app.assistant import agent, deepseek, verify
+from app.assistant import agent, deepseek, help as helpmod, verify
 from app.main import create_app
 from test_cloud import FakeFirestore
 from test_unisync import ADMIN, Web, ask, student
@@ -237,10 +237,42 @@ def test_other_universities_never_mix(client):
     assert not [d for d in docs if "Nordstadt" in d["heading"] + d["text"]] and [d for d in docs if d.get("general")]
 
 
-def test_a_student_may_ask_about_another_university(client):
-    r = client.post("/api/ask", json={"text": Q, "university_id": 1}).json()
+def test_a_student_may_ask_about_another_university_in_the_list(client):
+    r = client.post("/api/ask", json={"text": Q, "university_id": 4}).json()        # HS Aalen, not read in tests
     assert r["not_connected"] and not r["auto_answered"]
-    assert client.post("/api/ask", json={"text": Q, "university_id": 999}).status_code == 400
+    assert client.post("/api/ask", json={"text": Q, "university_id": 1}).status_code == 400     # demo data, not in the list
+    page = client.get("/ask").text
+    assert "Aalen University" in page and "Nordstadt" not in page
+
+
+def helper(client, monkeypatch, **out):
+    monkeypatch.setattr(client.ai, "ask", lambda s, u, n=900: out if s == helpmod.PROMPT else {"answerable": False})
+
+
+def test_learning_question_gets_real_links_and_no_ticket(client, monkeypatch):
+    helper(client, monkeypatch, kind="help", answer="Start with this one, it uses pictures.", links=[1, 99, "x"], search="AI for beginners", video=True)
+    r = ask(client, "give me the link to best video on ai")
+    assert r["auto_answered"] and not r["ticket_id"] and r["website"]["help"]
+    assert [x["url"] for x in r["website"]["links"]] == [helpmod.LEARN[0][2], "https://www.youtube.com/results?search_query=AI+for+beginners"]
+    page = client.get("/ask").text
+    assert "AI tip, not checked" in page and helpmod.LEARN[0][2] in page
+
+
+@pytest.mark.parametrize("text,out", [
+    ("is my tuition fee refundable", {"kind": "help", "answer": "Yes of course."}),                # official topic
+    ("give me a good video on ai", {"kind": "help", "answer": "See https://made-up.example/video"}),     # a link of its own
+    ("what should I learn first", {"kind": "help", "answer": "You will get the visa anyway."}),
+    ("what should I learn first", {"kind": "counsellor"}), ("what should I learn first", {})])
+def test_general_tips_never_replace_official_answers(client, monkeypatch, text, out):
+    helper(client, monkeypatch, **out)
+    assert ask(client, text)["ticket_id"]
+
+
+def test_off_topic_makes_no_ticket(client, monkeypatch):
+    helper(client, monkeypatch, kind="off")
+    n = db.scalar(client.conn, "SELECT COUNT(*) FROM questions")
+    assert "can't help with that" in ask(client, "who wins the football match")["greeting"]
+    assert db.scalar(client.conn, "SELECT COUNT(*) FROM questions") == n
 
 
 def test_the_state_of_a_university_is_not_invented():

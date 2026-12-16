@@ -382,3 +382,8 @@ legend { font-size: 13px; font-weight: 500; margin-bottom: 6px; padding: 0; }
 #off { margin-bottom: 12px; } [hidden] { display: none !important; }
 .link { font: inherit; padding: 0; border: 0; background: none; color: var(--brand-text); text-decoration: underline; cursor: pointer; }
 @media (max-width: 560px) { .search { width: 100%; } .search input { flex: 1; } .tabs { width: 100%; justify-content: space-between; } .tabs a { padding: 7px 12px; } }
+.new-uni { margin-top: 14px; padding: 16px; border: 1px solid var(--line); border-radius: 18px; min-width: 0; }
+.new-uni legend { padding: 0 8px; font-size: 14px; font-weight: 600; }
+.new-uni .grid { margin-top: 12px; } .new-uni .field { margin-top: 0; }
+.picks { margin: 8px 0 0; padding: 0; list-style: none; } .picks li, .pick-link { margin-top: 6px; } .picks span, .pick-link span { display: block; }
+.grid > .field + .field { margin-top: 0; } .new-uni { margin-bottom: 16px; }

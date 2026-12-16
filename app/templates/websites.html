@@ -18,18 +18,21 @@
       <li><span class="icon-tile t-brand bg-brand"><i data-lucide="globe"></i></span>
         <div class="grow stack-sm">
           <div class="row between"><strong><a href="/admin/websites/{{ s.id }}">{{ s.name }}</a></strong>
+            <span class="row">{% if s.suggested %}{{ badge("brand", "Added by a student") }}{% endif %}
             {% if s.busy %}{{ badge("approval", "Reading now") }}
             {% elif s.paused %}{{ badge("neutral", "Paused") }}
             {% elif s.old %}{{ badge("blocked", "Too old to use") }}
             {% elif s.error %}{{ badge("blocked", "Problem") }}
             {% elif s.last_ok %}{{ badge("ok", "Up to date") }}
-            {% else %}{{ badge("approval", "Waiting") }}{% endif %}</div>
+            {% else %}{{ badge("approval", "Waiting") }}{% endif %}</span></div>
+          {% if s.suggested %}<p class="small">Check that the name and the website belong together. Until you confirm, only the student who added it uses it.</p>{% endif %}
           <p class="small muted">{{ s.url }} · {{ s.pages }} pages{% if s.last_ok %} · last read <time datetime="{{ s.last_ok }}">{{ s.last_ok[:16] | replace("T", " ") }} UTC</time>{% endif %}
             {% if s.next %} · next <time datetime="{{ s.next }}">{{ s.next[:16] | replace("T", " ") }} UTC</time>{% endif %}</p>
           {% if s.error %}<p class="small t-blocked">{{ s.error }}{% if s.last_ok and not s.old %} Answers still use the last good copy.{% endif %}</p>{% endif %}
           {% if s.changes.at %}<p class="small">Last change found <time datetime="{{ s.changes.at }}">{{ s.changes.at[:10] }}</time>:
             {% if s.changes.new %}{{ s.changes.new }} new {{ "page" if s.changes.new == 1 else "pages" }}{% endif %}{% if s.changes.changed %}{{ ", " if s.changes.new }}updated: {{ s.changes.changed | join(", ") }}{% endif %}{% if s.changes.gone %}{{ ", " if s.changes.new or s.changes.changed }}removed: {{ s.changes.gone | join(", ") }}{% endif %}</p>{% endif %}
           <div class="row">
+            {% if s.suggested %}<form method="post" action="/admin/websites/{{ s.id }}/confirm"><button class="btn btn-primary btn-sm" type="submit"><i data-lucide="check"></i>Show to all students</button></form>{% endif %}
             <a class="btn btn-ghost btn-sm" href="/admin/websites/{{ s.id }}"><i data-lucide="search"></i>Try a question</a>
             <form method="post" action="/admin/websites/{{ s.id }}/update"><button class="btn btn-ghost btn-sm" type="submit" {% if s.busy %}disabled{% endif %}><i data-lucide="refresh-cw"></i>Update now</button></form>
             <form method="post" action="/admin/websites/{{ s.id }}/pause"><button class="btn btn-ghost btn-sm" type="submit"><i data-lucide="{{ 'play' if s.paused else 'pause' }}"></i>{{ "Resume" if s.paused else "Pause" }}</button></form>

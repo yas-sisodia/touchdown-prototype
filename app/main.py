@@ -79,7 +79,7 @@ def create_app(db_path: str | None = None, firestore=None, uni_sync: bool | None
     uni_sync = unisync.enabled() if uni_sync is None else uni_sync
     use_ai = uni_sync and (ai is not None or db_path is None and ai_addon.enabled())
     if uni_sync:
-        from .unisync import service as uni
+        from .unisync import fetch, service as uni
         tables, keys = tables + uni.SCHEMA, {**keys, **uni.KEYS}
     if use_ai:
         from .assistant import agent, deepseek, embed as vectors
@@ -152,6 +152,21 @@ def create_app(db_path: str | None = None, firestore=None, uni_sync: bool | None
     def universities():
         return db.rows(conn, "SELECT * FROM universities ORDER BY name")
 
+    def choices(own: int | None = None):
+        """What the drop-down lists show: with the website add-on only universities it knows, see Service.choices."""
+        return website.choices(own) if website else universities()
+
+    def chosen_university(value: str, name: str, url: str, city: str, by_staff: bool) -> int:
+        """The id for what a form sent; "new" adds the university. Raises ValueError with a message for the user."""
+        if value == "new" and website:
+            try:
+                return website.find_or_add(name, url, city, suggested=not by_staff)
+            except fetch.SiteError as e:
+                raise ValueError(str(e))
+        if not value.isdigit() or int(value) not in {u["id"] for u in choices()}:
+            raise ValueError("Pick a university from the list.")
+        return int(value)
+
     # ---------- log in, sign up, log out ----------
     @app.get("/login", response_class=HTMLResponse)
     def login_page(request: Request, next: str = ""):
@@ -175,16 +190,16 @@ def create_app(db_path: str | None = None, firestore=None, uni_sync: bool | None
         user = current_user(request)
         if user:
             return RedirectResponse(auth.home_for(user), status_code=303)
-        return page(request, "signup.html", "signup", universities=universities(), terms=terms(),
+        return page(request, "signup.html", "signup", universities=choices(), terms=terms(),
                     error=None, form={})
 
     @app.post("/signup")
     def signup(request: Request, name: str = Form(...), email: str = Form(...), password: str = Form(...),
-               confirm: str = Form(...), home_country: str = Form("India"), university_id: int = Form(...),
-               term: str = Form(...)):
+               confirm: str = Form(...), home_country: str = Form("India"), university_id: str = Form(...),
+               term: str = Form(...), uni_name: str = Form(""), uni_website: str = Form(""), uni_city: str = Form("")):
         email = auth.normalise_email(email)
         form = {"name": name, "email": email, "home_country": home_country, "university_id": university_id,
-                "term": term}
+                "term": term, "uni_name": uni_name, "uni_website": uni_website, "uni_city": uni_city}
         error = auth.validate(email, password)
         if not error and password != confirm:
             error = "The two passwords are not the same."
@@ -194,12 +209,15 @@ def create_app(db_path: str | None = None, firestore=None, uni_sync: bool | None
             error = "There is already an account with this email. Log in instead."
         if not error and term not in terms():
             error = "Pick a semester from the list."
-        if not error and not db.scalar(conn, "SELECT id FROM universities WHERE id = ?", (university_id,)):
-            error = "Pick a university from the list."
+        if not error:           # last, because it may add a university
+            try:
+                uni_id = chosen_university(university_id, uni_name, uni_website, uni_city, by_staff=False)
+            except ValueError as e:
+                error = str(e)
         if error:
-            return page(request, "signup.html", "signup", universities=universities(), terms=terms(),
+            return page(request, "signup.html", "signup", universities=choices(), terms=terms(),
                         error=error, form=form, status_code=400)
-        sid = journey.create_student(conn, name.strip(), email, home_country, university_id, term)
+        sid = journey.create_student(conn, name.strip(), email, home_country, uni_id, term)
         uid = auth.create_user(conn, name, email, password, "student", sid)
         resp = RedirectResponse(f"/journey/{sid}", status_code=303)
         auth.set_cookie(resp, auth.start_session(conn, uid))
@@ -221,8 +239,7 @@ def create_app(db_path: str | None = None, firestore=None, uni_sync: bool | None
                     rating=reviews.summary(conn) if with_reviews else None,
                     voices=reviews.published(conn, 3) if with_reviews else [])
 
-    @app.get("/journey", response_class=HTMLResponse)
-    def journey_form(request: Request):
+    def student_form(request: Request, error: str | None = None, form: dict | None = None):
         user = require(request)
         if user["role"] == "student":
             if user["student_id"]:
@@ -230,14 +247,24 @@ def create_app(db_path: str | None = None, firestore=None, uni_sync: bool | None
             raise auth.Forbidden()
         students = db.rows(conn, """SELECT s.id, s.name, s.term, u.name AS university FROM students s
                                     JOIN universities u ON u.id = s.university_id ORDER BY s.id DESC LIMIT 50""")
-        return page(request, "journey_form.html", "journey", universities=universities(), terms=terms(),
-                    students=students)
+        return page(request, "journey_form.html", "journey", universities=choices(), terms=terms(),
+                    students=students, error=error, form=form or {}, status_code=400 if error else 200)
+
+    @app.get("/journey", response_class=HTMLResponse)
+    def journey_form(request: Request):
+        return student_form(request)
 
     @app.post("/journey")
     def journey_create(request: Request, name: str = Form(...), email: str = Form(...), home_country: str = Form("India"),
-                       university_id: int = Form(...), term: str = Form(...)):
+                       university_id: str = Form(...), term: str = Form(...), uni_name: str = Form(""), uni_website: str = Form(""),
+                       uni_city: str = Form("")):
         require(request, *auth.STAFF)
-        sid = journey.create_student(conn, name.strip(), email.strip(), home_country, university_id, term)
+        try:
+            uni_id = chosen_university(university_id, uni_name, uni_website, uni_city, by_staff=True)
+        except ValueError as e:
+            return student_form(request, str(e), {"name": name, "email": email, "home_country": home_country, "university_id": university_id,
+                                                  "term": term, "uni_name": uni_name, "uni_website": uni_website, "uni_city": uni_city})
+        sid = journey.create_student(conn, name.strip(), email.strip(), home_country, uni_id, term)
         return RedirectResponse(f"/journey/{sid}", status_code=303)
 
     @app.get("/journey/{sid}", response_class=HTMLResponse)
@@ -280,11 +307,12 @@ def create_app(db_path: str | None = None, firestore=None, uni_sync: bool | None
                                     WHERE q.student_id = ? ORDER BY q.id DESC LIMIT 20""", (student,))
             if website:
                 website.decorate(mine)
-        choices = universities()
-        for u in choices:
+        unis = choices(s["university_id"] if s else None)
+        for u in unis:
             u["connected"] = bool(website and website.index(u["id"])[0])
-        return page(request, "ask.html", "ask", student=s, suggestions=suggestions, mine=mine, unis=choices,
-                    chosen=s["university_id"] if s else next((u["id"] for u in choices if u["connected"]), None))
+        own = s["university_id"] if s and s["university_id"] in {u["id"] for u in unis} else None
+        return page(request, "ask.html", "ask", student=s, suggestions=suggestions, mine=mine, unis=unis,
+                    chosen=own or next((u["id"] for u in unis if u["connected"]), None))
 
     class Ask(BaseModel):
         text: str
@@ -303,14 +331,14 @@ def create_app(db_path: str | None = None, firestore=None, uni_sync: bool | None
             raise HTTPException(400, "Empty question")
         if assistant and not body.first and (hello := assistant.greeting(text)):
             return {"greeting": hello}
-        if body.university_id is not None and not db.one(conn, "SELECT id FROM universities WHERE id = ?", (body.university_id,)):
+        own = db.scalar(conn, "SELECT university_id FROM students WHERE id = ?", (body.student_id,)) if body.student_id else None
+        if body.university_id not in {None, own} | {u["id"] for u in choices(own)}:
             raise HTTPException(400, "Unknown university")
         first = body.first.strip()[:400]
         r = faq_engine.ask(conn, f"{first} ({text[:300]})" if first else text[:500], body.student_id,
                            assistant if assistant and body.ai else website, body.university_id, may_ask=not first)
-        if website and "clarify" not in r:
-            uid = body.university_id or (db.scalar(conn, "SELECT university_id FROM students WHERE id = ?", (body.student_id,))
-                                         if body.student_id else None)
+        if website and "question_id" in r:
+            uid = body.university_id or own
             r["not_connected"] = bool(uid) and website.index(uid)[0] is None
         return r
 
@@ -354,7 +382,7 @@ def create_app(db_path: str | None = None, firestore=None, uni_sync: bool | None
         return insights.all_insights(conn)
 
     # ---------- counsellor dashboard ----------
-    queries.routes(app, conn, page, require, website, assistant)
+    queries.routes(app, conn, page, require, website, assistant, choices)
 
     @app.get("/admin/data", response_class=HTMLResponse)
     def admin_data(request: Request):
@@ -364,7 +392,7 @@ def create_app(db_path: str | None = None, firestore=None, uni_sync: bool | None
         rules = db.rows(conn, """SELECT r.*, u.name AS university FROM rules r
                                  LEFT JOIN universities u ON u.id = r.university_id
                                  ORDER BY r.university_id IS NOT NULL, u.name, r.days_before_start DESC""")
-        return page(request, "data.html", "data", faqs=faqs, rules=rules, universities=universities(),
+        return page(request, "data.html", "data", faqs=faqs, rules=rules, universities=universities(), choices=choices(),
                     tables=EXPORTS, usable=faq_engine.usable)
 
     @app.post("/admin/faqs")

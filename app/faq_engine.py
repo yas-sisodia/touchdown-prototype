@@ -114,6 +114,8 @@ def ask(conn, text: str, student_id: int | None = None, website=None, university
     site = website.answer(text, uni, best if auto else None, student_id, may_ask) if website else None
     if site and site.get("clarify"):
         return {"clarify": site["clarify"]}
+    if site and site.get("say"):
+        return {"greeting": site["say"]}
     if site and site.get("escalate"):
         site, auto = None, False
     if site:

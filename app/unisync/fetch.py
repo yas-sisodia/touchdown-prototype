@@ -29,10 +29,16 @@ WANTED = {
     "life-on-campus": 3, "mensa": 2, "canteen": 2, "library": 1, "exchange": 3, "erasmus": 2, "faq": 4,
     "portal": 2, "easy-read": -9, "contact": 1, "costs": 4, "financ": 2, "welcome": 3, "orientation": 3,
 }
-# Degree pages repeat the same headings ("Application deadline") with different answers, and news goes out of date.
+# News goes out of date, and people are not asked about.
 UNWANTED = re.compile(r"/(person|people|staff|news|aktuelles|events?|veranstaltung\w*|press|presse|research|forschung|"
-                      r"search|suche|imprint|impressum|datenschutz|privacy|alumni|study-programmes/.+|"
-                      r"studienangebot/.+|facility-directory-finder/.+|start-up-campus)(/|$)", re.I)
+                      r"search|suche|imprint|impressum|datenschutz|privacy|alumni|"
+                      r"facility-directory-finder/.+|start-up-campus)(/|$)", re.I)
+# One page per degree programme: language, deadline, admission. They repeat the same headings with different answers, so they are
+# kept apart from the other pages (see match.SiteIndex and Assistant.search).
+PROGRAMME = re.compile(r"/(study-program(me)?s?|degree-program(me)?s?|courses-of-study|studienangebot|studiengaenge)/.+", re.I)
+PROGRAMME_PARTS = re.compile(r"curriculum|modul|/(team|persons?|news|projects?|downloads?|testimonials?)(/|$)", re.I)
+MAX_PROGRAMMES = 90
+LEVEL = re.compile(r"/(bachelor|master|part-time|further-education)s?/[^/]+", re.I)
 FILES = re.compile(r"\.(pdf|jpe?g|png|gif|svg|webp|zip|docx?|xlsx?|pptx?|mp4|mp3|ics|css|js|xml)$", re.I)
 
 
@@ -64,6 +70,14 @@ def check_public(url: str) -> None:
     except (OSError, UnicodeError):
         raise SiteError(f"The website {host} could not be found. Check the address.")
     if not found or not all(ipaddress.ip_address(a[4][0].split("%")[0]).is_global for a in found):
+        raise SiteError("That address is not a public website.")
+
+
+def check_peer(response) -> None:
+    """The same check for the address that was really connected to: the name may have pointed elsewhere a moment later."""
+    stream = response.extensions.get("network_stream")
+    peer = stream.get_extra_info("server_addr") if stream else None
+    if peer and not ipaddress.ip_address(peer[0].split("%")[0]).is_global:
         raise SiteError("That address is not a public website.")
 
 
@@ -100,6 +114,7 @@ class Site:
                 time.sleep(wait)
             try:
                 with self.client.stream("GET", url) as r:
+                    check_peer(r)
                     if r.is_redirect:
                         url = urljoin(url, r.headers.get("location", ""))
                         continue
@@ -178,7 +193,8 @@ class Site:
                 except (httpx.HTTPError, SiteError):
                     continue
         ranked = sorted((u for u in dict.fromkeys(urls) if relevance(u) > 0), key=lambda u: (-relevance(u), len(u)))
-        return ranked[:MAX_PAGES]
+        programmes = [u for u in dict.fromkeys(urls) if PROGRAMME.search(u) and not PROGRAMME_PARTS.search(u)]
+        return ranked[:MAX_PAGES] + sorted(programmes, key=len)[:MAX_PROGRAMMES]
 
     def usable(self, url: str) -> bool:
         p = urlsplit(url)
@@ -186,7 +202,16 @@ class Site:
                 and self.robots.can_fetch(AGENT, url))
 
 
+def programme_title(url: str, title: str) -> str:
+    """"Computer Science" is both a bachelor's and a master's programme; the address says which."""
+    level = LEVEL.search(urlsplit(url).path)
+    level = level[1].lower().replace("-", " ") if level and PROGRAMME.search(url) else ""
+    return f"{title} ({level.capitalize()})" if level and level not in title.lower() else title
+
+
 def relevance(url: str) -> float:
+    if PROGRAMME.search(url):
+        return 0
     path = urlsplit(url).path.lower()
     score = sum(w for word, w in WANTED.items() if word in path)
     return score - 0.5 * path.strip("/").count("/") if score > 0 else 0

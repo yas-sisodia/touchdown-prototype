@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_university.html" import university_field, new_university %}
 {% block title %}Students{% endblock %}
 {% block content %}
 <div class="page-head">
@@ -8,16 +9,15 @@
 <div class="grid g2">
   <form class="card" method="post" action="/journey">
     <div class="card-head"><h2 class="card-title">Add a student timeline</h2></div>
-    <div class="field"><label for="name">Name</label><input id="name" name="name" required placeholder="First name"></div>
-    <div class="field"><label for="email">Email</label><input id="email" name="email" type="email" required placeholder="you@example.com"></div>
+    {% if error %}<div class="notice bg-blocked t-blocked" role="alert" style="margin-bottom:14px"><i data-lucide="circle-alert"></i><span>{{ error }}</span></div>{% endif %}
+    <div class="field"><label for="name">Name</label><input id="name" name="name" required placeholder="First name" value="{{ form.name or '' }}"></div>
+    <div class="field"><label for="email">Email</label><input id="email" name="email" type="email" required placeholder="you@example.com" value="{{ form.email or '' }}"></div>
     <div class="field"><label for="home_country">Coming from</label>
-      <select id="home_country" name="home_country"><option>India</option><option>Nepal</option><option>Bangladesh</option><option>Other</option></select></div>
-    <div class="field"><label for="university_id">University</label>
-      <select id="university_id" name="university_id" required>
-        {% for u in universities %}<option value="{{ u.id }}">{{ u.name }} ({{ u.city }})</option>{% endfor %}
-      </select></div>
+      <select id="home_country" name="home_country">{% for c in ["India", "Nepal", "Bangladesh", "Other"] %}<option {% if form.home_country == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></div>
+    <div class="field">{{ university_field(universities, form, uni_sync) }}</div>
+    {{ new_university(form, uni_sync) }}
     <div class="field"><label for="term">Semester</label>
-      <select id="term" name="term">{% for t in terms %}<option {% if loop.index == 2 %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></div>
+      <select id="term" name="term">{% for t in terms %}<option {% if form.term == t or (not form.term and loop.index == 2) %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></div>
     <div class="field"><button class="btn btn-primary" type="submit"><i data-lucide="route"></i>Build timeline</button></div>
   </form>
   <section class="card">

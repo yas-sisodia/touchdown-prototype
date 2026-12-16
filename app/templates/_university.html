@@ -1,0 +1,24 @@
+{# The university field of the sign-up and student forms, with "my university is not in this list". #}
+{% macro university_field(universities, form, can_add) -%}
+  <label for="university_id">University</label>
+  <select id="university_id" name="university_id" required>
+    {% for u in universities %}<option value="{{ u.id }}" {% if form.university_id == u.id | string %}selected{% endif %}>{{ u.name }} ({{ u.city }})</option>{% endfor %}
+    {% if can_add %}<option value="new" {% if form.university_id == "new" %}selected{% endif %}>Another university: add it</option>{% endif %}
+  </select>
+{%- endmacro %}
+
+{% macro new_university(form, can_add) -%}
+  {% if can_add %}<fieldset class="new-uni" id="new-uni" hidden disabled>
+    <legend>Add your university</legend>
+    <p class="small muted">Touchdown opens the website now and then reads its pages for students, so the assistant can answer from them. This takes a few minutes.</p>
+    <div class="grid g2">
+      <div class="field"><label for="uni_name">Name of the university</label><input id="uni_name" name="uni_name" required minlength="3" maxlength="150" value="{{ form.uni_name or '' }}" placeholder="e.g. Reutlingen University"></div>
+      <div class="field" style="margin-top:0"><label for="uni_website">Its website</label><input id="uni_website" name="uni_website" required maxlength="300" value="{{ form.uni_website or '' }}" placeholder="www.reutlingen-university.de" autocapitalize="none" spellcheck="false"></div>
+      <div class="field" style="margin-top:0"><label for="uni_city">City (optional)</label><input id="uni_city" name="uni_city" maxlength="80" value="{{ form.uni_city or '' }}" placeholder="found on the website if empty"></div>
+    </div>
+  </fieldset>
+  <script>
+    (() => { const s = document.getElementById("university_id"), f = document.getElementById("new-uni");
+      const show = () => { f.hidden = f.disabled = s.value !== "new"; }; s.addEventListener("change", () => { show(); if (!f.hidden) document.getElementById("uni_name").focus(); }); addEventListener("pageshow", show); show(); })();
+  </script>{% endif %}
+{%- endmacro %}

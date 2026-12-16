@@ -4,18 +4,17 @@
 {% block content %}
 <div class="page-head">
   <h1>{{ "My questions" if user.role == "student" else "Ask a question" }}</h1>
-  <p>{% if student %}Answers for {{ student.name }} at {{ student.university }}.{% else %}General answers. Open a student's journey to test university-specific answers.{% endif %}
+  <p>Answers come from the website of the university you choose below.
     If we are not sure, a counsellor answers instead.</p>
 </div>
 <div class="grid g21">
   <section class="card">
     <div class="card-head"><h2 class="card-title">Touchdown assistant</h2></div>
     <div class="about"><label for="uni">Answers about</label>
-      <select id="uni">{% for u in unis %}<option value="{{ u.id }}" data-on="{{ 1 if u.connected }}" {% if u.id == chosen %}selected{% endif %}>{{ u.name }}</option>{% endfor %}
-        {% if user.role != "student" %}<option value="" {% if not chosen %}selected{% endif %}>Germany in general</option>{% endif %}</select></div>
-    {% if uni_sync %}<p class="notice bg-approval t-approval" id="off" hidden><i data-lucide="info"></i><span>The website of this university is not connected yet, so only general questions can be answered here. The rest goes to a counsellor.</span></p>{% endif %}
+      <select id="uni">{% for u in unis %}<option value="{{ u.id }}" data-on="{{ 1 if u.connected }}" {% if u.id == chosen %}selected{% endif %}>{{ u.name }}</option>{% endfor %}</select></div>
+    {% if uni_sync %}<p class="notice bg-approval t-approval" id="off" hidden><i data-lucide="info"></i><span>The website of this university has not been read yet. After a university is added, this takes a few minutes. Until then only general questions can be answered.</span></p>{% endif %}
     <div class="chat" id="chat" aria-live="polite">
-      <div class="msg bot">Hi! Ask me anything about your pre-arrival steps: APS, blocked account, visa, insurance, housing or registration.</div>
+      <div class="msg bot">Hi! Ask me about degree programmes, deadlines, fees, visa, insurance or housing{% if use_ai %}, or for a good video or course{% endif %}.</div>
     </div>
     <form id="ask" class="row" style="margin-top:12px; flex-wrap:nowrap">
       <label for="q" class="sr-only">Your question</label>
@@ -28,7 +27,7 @@
     <div class="card-head" style="margin:0"><h2 class="card-title">Popular questions</h2></div>
     <div class="suggest">{% for s in suggestions %}<button type="button">{{ s }}</button>{% endfor %}</div>
     <div class="notice bg-frozen t-frozen"><i data-lucide="info"></i>
-      {% if use_ai %}<span>An AI (DeepSeek) writes answers only from your university's website, official pages about studying in Germany and our checked FAQ. Each one is checked against the source; if anything is unclear, a counsellor answers. AI can still be wrong, so open the source before you pay or miss a date.</span></div>
+      {% if use_ai %}<span>An AI (DeepSeek) writes answers only from your university's website, official pages about studying in Germany and our checked FAQ. Each one is checked against the source; if anything is unclear, a counsellor answers. AI can still be wrong, so open the source before you pay or miss a date. You can also ask for videos and courses: such tips are general and not checked.</span></div>
     <div class="small"><label class="check"><input type="checkbox" id="ai" checked>Use AI for my questions</label>
       <p class="xs muted">Your question is sent to DeepSeek, a company in China, without your name, email or phone number. Please leave out personal details. Without AI you get matching FAQ and website texts instead.</p></div>
       {% else %}<span>No AI model is used: answers come from a checked FAQ base{% if uni_sync %} and from your university's own website{% endif %}, so nothing is made up. Unmatched questions go to a counsellor.</span></div>{% endif %}
@@ -46,7 +45,7 @@
       <span class="icon-tile {{ 't-ok bg-ok' if answered else 't-approval bg-approval' }}"><i data-lucide="{{ 'circle-check' if answered else 'hourglass' }}"></i></span>
       <div class="grow stack-sm">
         <div class="row between"><strong>"{{ q.text }}"</strong>
-          {% if q.auto_answered and q.website %}<span class="badge t-ok bg-ok"><i data-lucide="{{ "sparkles" if q.website.ai else "globe" }}"></i>{{ "AI answer with source" if q.website.ai else "From the university website" }}</span>
+          {% if q.auto_answered and q.website %}<span class="badge {{ "t-neutral bg-neutral" if q.website.help else "t-ok bg-ok" }}"><i data-lucide="{{ "sparkles" if q.website.ai else "globe" }}"></i>{{ "AI tip, not checked" if q.website.help else "AI answer with source" if q.website.ai else "From the university website" }}</span>
           {% elif q.auto_answered %}<span class="badge t-ok bg-ok"><i data-lucide="bot"></i>Answered from FAQ</span>
           {% elif q.deleted_at and not answered %}<span class="badge t-neutral bg-neutral"><i data-lucide="circle-x"></i>Closed without an answer</span>
           {% elif q.status == "answered" %}<span class="badge t-ok bg-ok"><i data-lucide="headset"></i>Answered by {{ q.counsellor or "a counsellor" }}</span>
@@ -106,10 +105,11 @@
       const b = bubble("bot", `<div class="web-text">${esc(w.answer)}</div>` +
         (w.over && !w.passed ? `<p class="xs t-approval">Already over: ${esc(w.over)}.</p>` : "") +
         (w.passed ? `<p class="xs t-approval">The dates in this answer are over. Ask a counsellor about the next ones.</p>` : "") +
-        `<details class="small" style="margin-top:8px"><summary>Exact words it is based on</summary>` +
-        w.sections.map(s => `<div class="web-part" style="margin-top:8px"><div class="xs muted">${esc(s.path)}</div><strong>${esc(s.heading)}</strong><p class="web-text quote">${esc(s.text)}</p></div>`).join("") + `</details>` +
+        (w.links || []).map(l => `<p class="pick-link"><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title)}</a>${l.note ? `<span class="xs muted">${esc(l.note)}</span>` : ""}</p>`).join("") +
+        (!w.sections.length ? "" : `<details class="small" style="margin-top:8px"><summary>Exact words it is based on</summary>` +
+        w.sections.map(s => `<div class="web-part" style="margin-top:8px"><div class="xs muted">${esc(s.path)}</div><strong>${esc(s.heading)}</strong><p class="web-text quote">${esc(s.text)}</p></div>`).join("") + `</details>`) +
         [...new Map(w.sections.filter(s => s.url).map(s => [s.url, s])).values()].map(s => `<div><a class="xs" href="${esc(s.url)}" target="_blank" rel="noopener">Source: ${esc(s.general ? s.heading : s.path.split(" › ")[0] || s.heading)}</a></div>`).join("") +
-        `<div class="meta"><span class="badge t-ok bg-ok"><i data-lucide="sparkles"></i>AI answer with source</span>
+        `<div class="meta"><span class="badge ${w.help ? "t-neutral bg-neutral" : "t-ok bg-ok"}"><i data-lucide="sparkles"></i>${w.help ? "AI tip, not checked" : "AI answer with source"}</span>
         ${w.checked ? `<span class="xs muted">website read ${esc(w.checked)}</span>` : ""}
         <button class="btn btn-ghost btn-sm escalate" type="button" data-id="${r.question_id}"><i data-lucide="headset"></i>Not helpful? Ask a counsellor</button></div>`);
       chat.scrollTop = b.offsetTop - chat.offsetTop - 60;
@@ -128,7 +128,7 @@
       bubble("bot", `${esc(r.answer)}<div class="meta"><span class="badge t-ok bg-ok"><i data-lucide="circle-check"></i>Answered from FAQ</span>
         <span class="xs muted">matched "${esc(r.matched_question)}" · score ${r.score}</span></div>`);
     } else {
-      bubble("bot", `I could not find a reliable answer${r.not_connected ? ", because the website of this university is not connected yet" : ""}. I've passed your question to a counsellor (no. ${r.ticket_id}). ${studentId ? `The answer will appear under "Questions I asked".` : ""}
+      bubble("bot", `I could not find a reliable answer${r.not_connected ? ", because the website of this university has not been read yet" : ""}. I've passed your question to a counsellor (no. ${r.ticket_id}). ${studentId ? `The answer will appear under "Questions I asked".` : ""}
         <div class="meta"><span class="badge t-approval bg-approval"><i data-lucide="hourglass"></i>Sent to a counsellor</span></div>`);
     }
   }

@@ -9,6 +9,7 @@ import re
 from collections import Counter
 
 from ..faq_engine import STOP, tokens
+from .fetch import PROGRAMME
 
 MIN_COVERAGE = 0.8      # share of the question's meaning found anywhere in the section
 MIN_HEADING = 0.4       # share of it found in the section's heading
@@ -46,7 +47,7 @@ PERSONAL = re.compile(
     r"\b(reject(ed|ion)?|refus(ed|al)|denied|lost|stolen|mistake|wrong|complain(t)?|urgent(ly)?|sick|emergency|"
     r"haven'?t (received|got|heard)|have not (received|got|heard)|did ?n'?t (receive|get|arrive)|not (yet )?(received|arrived)|"
     r"no (reply|response)|still waiting|status of my|check my|my (application|visa|payment|documents?) (is|was|has|status)|"
-    r"i (already )?(paid|sent|submitted|uploaded|missed|forgot|applied)|extend my|(can|could|will|would) you|"
+    r"i (already )?(paid|sent|submitted|uploaded|missed|forgot|applied)|(can|could|will|would) you|"
     r"call me|contact me|help me)\b", re.I)
 
 
@@ -85,6 +86,14 @@ SPECIAL = set(words("scholarship deutschlandstipendium erasmus abroad doctorate 
 SPECIAL_PATH = {"exchange", "erasmus", "staff", "partner"}      # the same, when it only shows in the page address
 
 
+def names(asked: set, title: str) -> bool:
+    """Does a question (its words) name this degree programme? "(Master)" in the title only has to fit when the question says one."""
+    title = set(words(title))
+    levels = {"bachelor", "master"}
+    topic = title - levels - {"program"}
+    return bool(topic) and topic <= asked and (not asked & levels or not title & levels or bool(asked & title & levels))
+
+
 class SiteIndex:
     """sections: dicts with heading, context (headings above it), text, and anything else the caller wants back."""
 
@@ -97,6 +106,7 @@ class SiteIndex:
         self.special = [(h | a | set(words(s.get("title", "")))) & SPECIAL
                         | set(re.findall(r"[a-z]+", s.get("url", "").lower().split("//")[-1].partition("/")[2])) & SPECIAL_PATH
                         for s, h, a in zip(sections, self.head, self.above)]
+        self.programme = [bool(PROGRAMME.search(s.get("url", ""))) for s in sections]
         df = Counter(t for h, a, b in zip(self.head, self.above, self.body) for t in h | a | b)
         n = len(sections)
         self.idf = {t: math.log((1 + n) / (1 + c)) + 1 for t, c in df.items()}
@@ -115,6 +125,8 @@ class SiteIndex:
             text = self.sections[i]["text"]
             special = self.special[i]
             if special and not special & set(q) or money and not MONEY_A.search(text) or when and not WHEN_A.search(text):
+                continue
+            if self.programme[i] and not names(set(q), self.sections[i].get("title", "")):
                 continue
             everywhere = h | a | b
             cover = sum(x for t, x in w.items() if t in everywhere) / total

@@ -18,9 +18,9 @@ from datetime import date
 import numpy as np
 
 from .. import db, faq_engine
-from ..unisync import match
+from ..unisync import fetch, match
 from ..unisync.service import all_dates_passed, dates_in
-from . import guide, verify
+from . import guide, help, verify
 from .deepseek import AiError
 
 log = logging.getLogger("uvicorn.error")
@@ -54,13 +54,20 @@ Rules:
   has to look up or ask at their own university.
 - If the question is too vague to answer (for example only "deadline" or "documents"), but one short reply from the student would
   make it answerable from these sources, return {"answerable": false, "ask": "your one short question to the student"}.
-  Do this only when you cannot simply give each case. The question to the student must not contain facts, numbers or links.
+  Do this only when you cannot simply give each case, and never when the question is about learning a subject, a language or a skill, about
+  videos, books or online courses, or about everyday life: return {"answerable": false} then, another assistant helps with that. The question to the student must not contain facts, numbers or links.
 - Check which people a source is for: its path tells you. Rules for exchange students, partner universities, a scholarship or
   one degree programme do not apply to others. If the answer depends on something the student did not say (degree,
   nationality, admission-restricted or not), give each case.
 - Silence is not a "no". If the sources do not say something, do not say it does not apply, is not needed or does not exist.
   If the answer would only be that the information is missing, return {"answerable": false}.
 - Do not write "only", "always", "never" or "in one case" unless the source itself says so; other sections may list more cases.
+- The path of a source about one degree programme starts with the programme's name. Use it only for that programme, and name the programme
+  in the answer. Short lines that follow each other belong together: "Language", then "English" means it is taught in English.
+  Asked which language skills a programme needs, or whether it needs German: answer with the language it is taught in and the proof of that
+  language that the sources ask for, and tell the student to check the programme's admission regulations. That is a clear answer;
+  do not add that anything is missing or not needed.
+  Never answer a general question from the page of one programme that the student did not name.
 - If a source contradicts itself or its text cannot be meant that way (a translation mistake), do not repeat that part; if the
   answer depends on it, return {"answerable": false}.
 - You do not know today's date. Never write "today", "tomorrow" or how much time is left. A date is over only if the line
@@ -82,6 +89,7 @@ Decide:
 - supported: true only if every statement in the answer is stated in the texts (widely known facts about countries are allowed). False if it turns
   silence of the texts into a "no", "not needed", "does not apply" or "only", or repeats a text that contradicts itself.
   Also false if it says in which state or city a university is or is not, and no text says so.
+  An answer about the language skills for a programme fits when it gives the programme's language of instruction.
   The line "(Already over: ...)" is added
   by our app from the real calendar and is always right: those dates are over, all others are still to come.
 - fits: true only if the answer really answers this question, and the texts apply to this student as far as known (not only to
@@ -207,7 +215,7 @@ class Assistant:
             for s in json.loads(p["sections"]):
                 path = " › ".join(dict.fromkeys(x for x in [p["title"], *s["context"].split(" > ")] if x and x != s["heading"]))
                 parts += [len(docs)] * len(pieces(p["title"], s))
-                docs.append({**s, "title": p["title"], "url": p["url"], "path": path})
+                docs.append({**s, "title": p["title"], "url": p["url"], "path": path, "programme": bool(fetch.PROGRAMME.search(p["url"]))})
             if p["data"] and p["vdigest"] == p["digest"]:
                 m = unpack(p["data"], self.size)
                 if len(m) == len(parts):
@@ -246,8 +254,18 @@ class Assistant:
             best = max(best, CLOSE_ENOUGH)
         for rank, found in enumerate(by_words[:2 * k], 1):
             points[found[3]] = points.get(found[3], 0) + 1 / (10 + rank)
+        # Pages about one degree programme: first when the question names it, otherwise only a few of them, because there are
+        # dozens with the same headings and different answers.
+        asked, others = set(match.words(question)), 0
+        for i in points:
+            if docs[i].get("programme") and match.names(asked, docs[i]["title"]):
+                points[i] += 0.1
         out, texts = [], set()
         for i in sorted(points, key=lambda i: -points[i]):
+            if docs[i].get("programme") and not match.names(asked, docs[i]["title"]):
+                others += 1
+                if others > 3:
+                    continue
             if docs[i]["text"] not in texts:
                 texts.add(docs[i]["text"])
                 out.append(docs[i])
@@ -288,7 +306,19 @@ class Assistant:
             if may_ask and found.get("ask"):
                 self.asked[student_id] += 1
                 return {"clarify": found["ask"]}
-            return found if found.get("answer") else {"escalate": True}
+            if found.get("answer"):
+                return found
+            if not found.get("draft"):      # not a refused answer: perhaps no question for a website at all
+                try:
+                    self.used += 1
+                    s = db.one(self.conn, "SELECT name FROM students WHERE id = ?", (student_id,)) if student_id else None
+                    other = help.reply(self.ai, anonymous(text, s["name"] if s else ""))
+                except AiError as e:
+                    self.error, other = str(e), None
+                if other:
+                    self.asked[student_id] += "say" in other
+                    return other
+            return {"escalate": True}
         return self.website.answer(text, university_id, faq)
 
     def _before(self, student_id) -> str:

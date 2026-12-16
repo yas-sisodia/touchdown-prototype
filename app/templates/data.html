@@ -20,7 +20,7 @@
     <div class="field"><label for="fa">Answer</label><textarea id="fa" name="answer" required></textarea></div>
     <div class="field"><label for="ft">Keywords</label><input id="ft" name="tags" placeholder="words students might use"></div>
     <div class="field"><label for="fu">Applies to</label><select id="fu" name="university_id"><option value="">All universities</option>
-      {% for u in universities %}<option value="{{ u.id }}">{{ u.name }}</option>{% endfor %}</select></div>
+      {% for u in choices %}<option value="{{ u.id }}">{{ u.name }}</option>{% endfor %}</select></div>
     <div class="field"><button class="btn btn-primary" type="submit"><i data-lucide="plus"></i>Add answer</button></div>
   </form>
   <form class="card" id="rules" method="post" action="/admin/rules">
@@ -34,7 +34,7 @@
     <div class="grid g2">
       <div class="field"><label for="rn">Days before semester start</label><input id="rn" name="days_before_start" type="number" required value="30"></div>
       <div class="field" style="margin-top:14px"><label for="ru">University</label><select id="ru" name="university_id"><option value="">All (general rule)</option>
-        {% for u in universities %}<option value="{{ u.id }}">{{ u.name }}</option>{% endfor %}</select></div>
+        {% for u in choices %}<option value="{{ u.id }}">{{ u.name }}</option>{% endfor %}</select></div>
     </div>
     <p class="xs muted" style="margin-top:8px">A university step with the same key replaces the general one for that university's students. Negative days = after arrival. Applies to new timelines.</p>
     <div class="field"><button class="btn btn-primary" type="submit"><i data-lucide="plus"></i>Add step</button></div>
@@ -67,11 +67,13 @@
     <li><span class="icon-tile t-brand bg-brand"><i data-lucide="school"></i></span><div class="grow"><strong>{{ u.name }}</strong>
       <p class="xs muted">{{ u.city }} · winter starts {{ u.winter_start }} · summer starts {{ u.summer_start }}</p><p class="small muted">{{ u.notes }}</p></div></li>
   {% endfor %}</ul>
-  <form method="post" action="/admin/universities" class="grid g4" style="margin-top:12px; align-items:end">
+{% if uni_sync %}  <p style="margin-top:12px"><a class="btn btn-ghost btn-sm" href="/admin/websites"><i data-lucide="plus"></i>Add a university with its website</a></p>
+  <p class="xs muted" style="margin-top:8px">Lists show only universities with a website. The others here are demo data.</p>
+{% else %}  <form method="post" action="/admin/universities" class="grid g4" style="margin-top:12px; align-items:end">
     <div><label for="un">Name</label><input id="un" name="name" required></div>
     <div><label for="uc">City</label><input id="uc" name="city" required></div>
     <div><label for="uw">Winter start (MM-DD)</label><input id="uw" name="winter_start" value="10-01" pattern="\d{2}-\d{2}"></div>
     <div><button class="btn btn-primary" type="submit"><i data-lucide="plus"></i>Add university</button></div>
-  </form>
+  </form>{% endif %}
 </section>
 {% endblock %}
