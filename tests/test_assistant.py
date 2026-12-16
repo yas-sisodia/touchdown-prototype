@@ -2,6 +2,7 @@
 import hashlib
 import json
 import re
+from datetime import date
 
 import httpx
 import numpy as np
@@ -84,6 +85,17 @@ def test_anything_unproven_goes_to_a_counsellor(client, change):
         setattr(client.ai, k, v)
     r = ask(client, Q)
     assert not r["auto_answered"] and r["answer"] is None and r["ticket_id"]
+
+
+def test_the_apps_own_date_line_is_not_a_quote(client, monkeypatch):
+    real = client.ai.ask
+    def with_note(system, user, n=900):
+        out = real(system, user, n)
+        for q in out.get("quotes", []):
+            q["quote"] += "\n(Already over: 15 December 2020)"
+        return out
+    monkeypatch.setattr(client.ai, "ask", with_note)
+    assert ask(client, Q)["website"]["sections"][0]["text"] == FEE
 
 
 def test_without_deepseek_the_app_works_as_before(client):
@@ -181,9 +193,18 @@ SOURCE = [{"heading": "Fees", "path": "Fees", "text": "Non-EU students pay 1,500
     ("You pay 1,600 €.", "Non-EU students pay 1,500 euros", False),
     ("Pay by 1 May 2099.", "Non-EU students pay 1,500 euros", False),
     ("See https://uni.example/fees", "Non-EU students pay 1,500 euros", False),
+    ("You pay 1,500 €. Others do not need to pay.", "Non-EU students pay 1,500 euros", False),
+    ("You pay 1,500 €. The rest is not stated here.", "Non-EU students pay 1,500 euros", False),
     ("EU students pay.", "EU students pay nothing", False), ("", "Non-EU students pay 1,500 euros", False)])
 def test_fact_check(answer, quote, ok):
     assert (verify.problem(answer, [{"source": 1, "quote": quote}], SOURCE) is None) == ok
+
+
+def test_only_the_app_judges_dates():
+    y = date.today().year
+    assert agent.over(f"Apply by 15. January {y - 1} or 3 May {y + 1}") == f"15 January {y - 1}"
+    assert verify.time_problem("The deadline is today.", False) and verify.time_problem("It has already passed.", False)
+    assert verify.time_problem("It has already passed.", True) is None and verify.time_problem("Pass over your form.", False) is None
 
 
 def test_deepseek_client():

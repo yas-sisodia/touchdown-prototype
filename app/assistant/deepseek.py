@@ -17,7 +17,7 @@ class AiError(Exception):
 class DeepSeek:
     def __init__(self, key: str, transport=None):
         self.client = httpx.Client(headers={"Authorization": f"Bearer {key}"}, transport=transport,
-                                   timeout=httpx.Timeout(25, connect=8))
+                                   timeout=httpx.Timeout(12, connect=6))
         self.tokens = 0         # since the server started
 
     def ask(self, system: str, user: str, max_tokens: int = 900) -> dict:
@@ -28,6 +28,8 @@ class DeepSeek:
             try:
                 r = self.client.post(URL, json=body)
             except httpx.HTTPError as e:
+                if attempt == 1:
+                    continue
                 raise AiError(f"DeepSeek did not respond ({type(e).__name__}).")
             if r.status_code != 200:
                 if r.status_code >= 500 and attempt == 1:

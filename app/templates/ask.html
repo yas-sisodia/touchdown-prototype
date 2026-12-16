@@ -85,6 +85,7 @@
     if (r.website && r.website.ai) {
       const w = r.website;
       const b = bubble("bot", `<div class="web-text">${esc(w.answer)}</div>` +
+        (w.over && !w.passed ? `<p class="xs t-approval">Already over: ${esc(w.over)}.</p>` : "") +
         (w.passed ? `<p class="xs t-approval">The dates in this answer are over. Ask a counsellor about the next ones.</p>` : "") +
         `<details class="small" style="margin-top:8px"><summary>Exact words it is based on</summary>` +
         w.sections.map(s => `<div class="web-part" style="margin-top:8px"><div class="xs muted">${esc(s.path)}</div><strong>${esc(s.heading)}</strong><p class="web-text quote">${esc(s.text)}</p></div>`).join("") + `</details>` +

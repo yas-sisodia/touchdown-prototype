@@ -21,7 +21,7 @@ same questions by email again and again.
 | Part | What it does | Where |
 |---|---|---|
 | **Personal timeline** | Student picks university and semester; every step gets a due date calculated from that university's semester start. University-specific rules replace the general ones. Steps can be ticked off. | `/journey` |
-| **FAQ assistant** | Answers routine questions from a curated FAQ base (TF-IDF matching, no AI model). If the match is weak, or the FAQ covers less than half of what was asked, the question goes to a counsellor instead of guessing. University-specific answers are only shown to that university's students. | `/ask` |
+| **FAQ assistant** | Answers routine questions from a curated FAQ base (TF-IDF matching; an AI assistant is optional, see below). If the match is weak, or the FAQ covers less than half of what was asked, the question goes to a counsellor instead of guessing. University-specific answers are only shown to that university's students. | `/ask` |
 | **Counsellor dashboard** | Escalated questions, students with overdue steps, latest questions. A counsellor's answer can be saved as a new FAQ entry with one tick, so the assistant answers it next time. | `/admin` |
 | **Surveys** | Student survey and institution (consultancy / university) survey. Answers are stored and the insights update immediately. | `/survey` |
 | **Insights** | Demand validation with 95% confidence intervals, pain points, current channels, willingness to pay, and a **B2B pricing proposal** per institution size with estimated hours saved and value. | `/insights` |
@@ -90,7 +90,7 @@ Start it locally with `./run_local.sh`.
   students can pick it at sign-up.
 - **Order of answers**: FAQ entries from counsellors or for that university, then the website, then the general FAQ,
   then a counsellor. Under each website answer the student can click *Not helpful? Ask a counsellor*.
-- **No AI model**: the answer is the university's own text with a link. Unclear and personal questions are not answered.
+- **Without the AI assistant** (below), the answer is the university's own text with a link. Unclear and personal questions are not answered.
 - **Safety**: robots.txt is respected, at most 70 pages per visit, one at a time. If a visit fails, the last good copy
   stays in use and it is tried again after an hour. A copy older than 14 days is no longer used.
 - **Limits**: it works best with an English website; questions are matched in English. PDFs and pages that need
@@ -101,6 +101,41 @@ Start it locally with `./run_local.sh`.
 **Going back**: start with `TOUCHDOWN_UNI_SYNC=0` (on Render: Environment > `TOUCHDOWN_UNI_SYNC` > `0`). The app then
 works as before; the extra tables `uni_sites`, `uni_pages` and `uni_answers` are ignored. To remove the code too, go back
 to the `main` branch: everything is on the branch `uni-website-sync`.
+
+## AI assistant (optional, `app/assistant/`)
+
+With a DeepSeek key, questions in normal language are answered from the university's website and the FAQ. Needs the
+university websites feature.
+
+1. Create a key at https://platform.deepseek.com/api_keys and add a small balance.
+2. Local: put `DEEPSEEK_API_KEY=sk-...` in a file `.env` in this folder (git ignores it), then run `./run_local.sh`.
+   On Render: Environment > `DEEPSEEK_API_KEY`.
+
+How an answer is made:
+
+1. **Search**: vector embeddings (`bge-small-en-v1.5`, runs inside the app, 66 MB) and word matching find the 8 closest sections.
+2. **Write**: DeepSeek may use only those sections and must quote them word for word.
+3. **Check by code**: every quote must exist, and every number, month, link and email address must be in the quoted sections.
+   The app itself works out which dates are over.
+4. **Check by a second AI call**: is everything supported, does it fit this student, is an important condition missing?
+
+A refused answer may be corrected once. After that, or if the sources do not answer the question, a counsellor gets it. If
+DeepSeek is down or has no balance, the app answers as it does without AI, and admins see the reason under **Websites**.
+Admins can test questions there too. Limits: 40 AI answers per student and day, 600 in total (`agent.py`).
+
+- **Privacy**: the question goes to DeepSeek, which processes data in China
+  ([privacy policy](https://cdn.deepseek.com/policies/en-US/deepseek-privacy-policy.html)). Names, email addresses, phone
+  and passport numbers are removed first, but a student can still write something personal. The question page says so, and
+  students can switch the AI off there. Get the university's data protection officer to agree before real students use it.
+- **Not perfect**: the checks make wrong answers unlikely, not impossible. Mistakes on the website itself can be repeated.
+- **Off**: `TOUCHDOWN_AI=0`, or no key.
+
+## Reviews (optional, `app/reviews.py`)
+
+Students give 1 to 5 stars, a public text and a private wish for what to improve (one review per account, can be changed
+or deleted). The stars count at once; the text is public after an admin publishes it under **Reviews**, where admins can
+also reply and see the most wanted improvements. The overview shows the average and the latest three texts. The average
+also counts reviews that are not published. **Off**: `TOUCHDOWN_REVIEWS=0`.
 
 ## Accounts
 
@@ -140,12 +175,14 @@ app/
   cloud.py        stores the data in Firestore when hosted
   journey.py      personal timeline from the rules table
   unisync/        optional: university websites (reader, matching, scheduler, admin pages)
+  assistant/      optional: AI answers (vectors, DeepSeek, fact checks)
+  reviews.py      optional: student reviews
   faq_engine.py   TF-IDF matching, coverage check, escalation
   insights.py     survey statistics, Wilson intervals, pricing tiers
   seed.py         demo universities, rules, FAQs and synthetic surveys
   templates/      pages (Jinja)
   static/         stylesheet (white and red #C8102E theme, colours are tokens at the top)
-tests/            pytest suite (65 tests)
+tests/            pytest suite (103 tests)
 ```
 
 JSON endpoints: `POST /api/ask`, `GET /api/insights`, `GET /api/students/{id}`, `POST /api/tasks/{id}/toggle`,

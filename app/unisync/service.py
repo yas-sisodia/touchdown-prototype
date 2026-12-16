@@ -76,8 +76,8 @@ def age(iso: str | None) -> timedelta:
     return now() - datetime.fromisoformat(iso) if iso else timedelta.max
 
 
-def all_dates_passed(text: str, today: date | None = None) -> bool:
-    """True when the text names full dates and every one of them is over."""
+def dates_in(text: str) -> list[date]:
+    """Every full date (day, month and year) that the text names."""
     found = []
     for d, m, y in re.findall(r"\b(\d{1,2})\.?\s+([A-Za-zä]+)\s+(20\d\d)\b", text):
         found.append((y, MONTHS.get(m.lower()), d))
@@ -90,6 +90,12 @@ def all_dates_passed(text: str, today: date | None = None) -> bool:
             dates.append(date(int(y), int(m or 0), int(d)))
         except ValueError:
             continue
+    return dates
+
+
+def all_dates_passed(text: str, today: date | None = None) -> bool:
+    """True when the text names full dates and every one of them is over."""
+    dates = dates_in(text)
     return bool(dates) and max(dates) < (today or date.today())
 
 

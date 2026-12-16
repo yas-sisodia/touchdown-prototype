@@ -5,6 +5,11 @@ import unicodedata
 MONTHS = "january february march april may june july august september october november december".split()
 
 
+NOT_NEEDED = re.compile(r"\b(not|n't|never) (be |have to |apply|need|required|necessary|obliged)|\bno need\b|\bexempt|\bwithout (a|an|the|any)\b|\bsuspended\b|\bnot for (the|your)\b", re.I)
+UNKNOWN = re.compile(r"\b(not|n't) (\w+ )?(stated|mentioned|given|listed|specified|say|state|mention|specify|include)\b|\binformation here\b"
+                     r"|\bthe sources?\b|\bno (information|amount|gpa|date) (is|was)\b", re.I)
+
+
 def plain(text: str) -> str:
     text = unicodedata.normalize("NFKC", text).lower()
     text = re.sub(r"[‘’‚`´]", "'", re.sub(r"[“”„«»]", '"', re.sub(r"[‐‑‒–—−]", "-", text)))
@@ -58,8 +63,22 @@ def problem(answer: str, quotes: list[dict], sources: list[dict], question: str 
     extra = months(answer) - months(basis)
     if extra:
         return f"These months are not in the quoted sources: {', '.join(sorted(extra))}"
+    if UNKNOWN.search(answer):
+        return ("It talks about what the sources do not say. Leave that out, or return {\"answerable\": false} when that is what "
+                "the student asked.")
+    if re.search(r"\b(not|n't) (apply to you|need|required|necessary|have to)\b|\bno need\b|\bnot for (the|your)\b", answer, re.I) and not NOT_NEEDED.search(basis):
+        return "It says that something is not needed or does not apply, but the quoted sources do not say that."
     known = contacts(basis.replace("[at]", "@"))
     extra = {c for c in contacts(answer.replace("[at]", "@")) if c not in known}
     if extra:
         return f"These addresses are not in the quoted sources: {', '.join(sorted(extra))}"
+    return None
+
+
+def time_problem(answer: str, some_date_is_over: bool) -> str | None:
+    """Statements about today are only right when the app worked them out."""
+    if re.search(r"\b(today|tomorrow|yesterday|(days?|weeks?|months?) (left|remaining|from now|ago))\b", answer, re.I):
+        return "It says how far away a date is. Leave that out."
+    if not some_date_is_over and re.search(r"\b(already|has|have|is|are) (now )?(passed|over|expired)\b", answer, re.I):
+        return "It says a date is over that is not over."
     return None
