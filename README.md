@@ -90,7 +90,7 @@ Start it locally with `./start.sh` (runs in the background, stop with `./start.s
   students can pick it at sign-up.
 - **Lists** show only universities with a website. A new student (or staff adding one) can choose *Another university: add it* and give its name and website.
   One added by a student is used only for that student until an admin clicks *Show to all students* under Websites. Limit: 10 per day.
-- **Degree programme pages** (language, deadline, admission) are read too, at most 90 per university.
+- **Degree programme pages** (language, deadline, admission, modules) are read too, at most 170 per university.
 - **Order of answers**: FAQ entries from counsellors or for that university, then the website, then the general FAQ,
   then a counsellor. Under each website answer the student can click *Not helpful? Ask a counsellor*.
 - **Without the AI assistant** (below), the answer is the university's own text with a link. Unclear and personal questions are not answered.
@@ -122,9 +122,11 @@ How an answer is made:
    The app itself works out which dates are over.
 4. **Check by a second AI call**: is everything supported, does it fit this student, is an important condition missing?
 
-Questions about learning or student life ("a good video about AI") get a tip marked as not checked, with links only from the list in
-`app/assistant/help.py` or a search; anything with rules, money or dates never does. A vague question is asked back once before anything goes to a counsellor. General facts about Germany come from official pages listed in
-`app/assistant/guide.py`; check them once a year. A refused answer may be corrected once. After that, or if the sources do not answer the question, a counsellor gets it. If
+It only answers questions about courses and the university; anything else is refused politely without a ticket. Questions
+about learning for a course ("a good video about AI") get a tip marked as not checked, with links only from the list in `app/assistant/help.py` or a search.
+It is a RAG system (retrieval-augmented generation): nothing is trained, its knowledge is the stored website text, so a new or changed page is known
+after the next visit. `venv/bin/python tests/evaluate_rag.py` measures it with 50 real questions; run it after changing prompts or the search. A vague question is asked back once before anything goes to a counsellor. General facts about Germany come from official pages listed in
+`app/assistant/guide.py`; check them once a year. A refused answer may be corrected twice. After that, or if the sources do not answer the question, a counsellor gets it. If
 DeepSeek is down or has no balance, the app answers as it does without AI, and admins see the reason under **Websites**.
 Admins can test questions there too. Limits: 40 AI answers per student and day, 600 in total (`agent.py`).
 

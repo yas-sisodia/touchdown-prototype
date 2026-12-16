@@ -300,7 +300,7 @@ def test_degree_programme_pages_only_answer_for_their_programme(client, web):
     s = db.one(client.conn, "SELECT * FROM uni_sites WHERE url LIKE '%test.example%'")
     assert client.service.sync(s["id"]) is None
     titles = {p["title"] for p in db.rows(client.conn, "SELECT title FROM uni_pages WHERE url LIKE '%programmes%'")}
-    assert titles == {"Data Analytics (Master)", "Robotics (Bachelor)"}
+    assert titles == {"Data Analytics (Master)", "Robotics (Bachelor)"}      # its curriculum page does not exist here (404)
     look = lambda q: json.dumps(client.service.lookup(q, s["university_id"]))
     assert "15.12.2099" in look("application deadline data analytics") and "15.07" not in look("application deadline data analytics")
     assert "15.12.2099" not in look("When is the application deadline?")

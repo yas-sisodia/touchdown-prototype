@@ -271,7 +271,7 @@ def test_general_tips_never_replace_official_answers(client, monkeypatch, text, 
 def test_off_topic_makes_no_ticket(client, monkeypatch):
     helper(client, monkeypatch, kind="off")
     n = db.scalar(client.conn, "SELECT COUNT(*) FROM questions")
-    assert "can't help with that" in ask(client, "who wins the football match")["greeting"]
+    assert "only answer questions about courses" in ask(client, "who wins the football match")["greeting"]
     assert db.scalar(client.conn, "SELECT COUNT(*) FROM questions") == n
 
 
@@ -290,3 +290,14 @@ def test_counsellor_finds_texts_without_the_ai(client):
     client.post("/login", data=ADMIN)
     found = client.get(f"/api/tickets/{tid}/sources").json()["sources"]
     assert any("199" in s["text"] for s in found) and not client.ai.sent
+
+
+def test_curriculum_page_comes_first_only_when_asked_what_is_taught(client):
+    from app.unisync import match
+    base = "https://x.example/study-programmes/it/master/data-analytics/"
+    docs = [{"heading": "Data Analytics", "context": "", "text": "Language English, application deadline 15 May", "title": "Data Analytics (Master)", "url": base, "path": "", "programme": True},
+            {"heading": "1st semester", "context": "Data Analytics", "text": "Modules: Statistics, Databases", "title": "Data Analytics - Curriculum (Master)", "url": base + "curriculum/", "path": "", "programme": True}]
+    client.assistant._pool = lambda uni: (0, docs, np.array([embed(d["title"] + d["text"]) for d in docs]), np.array([0, 1]), match.SiteIndex(docs, ""))
+    first = lambda q: client.assistant.search(q, 1)[0][0]["heading"]
+    assert first("which modules does data analytics have") == "1st semester"
+    assert first("data analytics application deadline") == "Data Analytics"

@@ -14,11 +14,11 @@
       <select id="uni">{% for u in unis %}<option value="{{ u.id }}" data-on="{{ 1 if u.connected }}" {% if u.id == chosen %}selected{% endif %}>{{ u.name }}</option>{% endfor %}</select></div>
     {% if uni_sync %}<p class="notice bg-approval t-approval" id="off" hidden><i data-lucide="info"></i><span>The website of this university has not been read yet. After a university is added, this takes a few minutes. Until then only general questions can be answered.</span></p>{% endif %}
     <div class="chat" id="chat" aria-live="polite">
-      <div class="msg bot">Hi! Ask me about degree programmes, deadlines, fees, visa, insurance or housing{% if use_ai %}, or for a good video or course{% endif %}.</div>
+      <div class="msg bot">Hi! I answer questions about courses and the university: degree programmes, modules, deadlines, fees, visa, insurance, housing and enrolment.</div>
     </div>
     <form id="ask" class="row" style="margin-top:12px; flex-wrap:nowrap">
       <label for="q" class="sr-only">Your question</label>
-      <input id="q" autocomplete="off" placeholder="e.g. How long does the visa take?" required>
+      <input id="q" autocomplete="off" placeholder="e.g. Which modules are in the first semester of Computer Science?" required>
       <button class="btn btn-primary" type="submit"><i data-lucide="send"></i>Ask</button>
     </form>
     <p class="xs muted" id="reply-to" style="margin-top:8px" hidden></p>
@@ -27,7 +27,7 @@
     <div class="card-head" style="margin:0"><h2 class="card-title">Popular questions</h2></div>
     <div class="suggest">{% for s in suggestions %}<button type="button">{{ s }}</button>{% endfor %}</div>
     <div class="notice bg-frozen t-frozen"><i data-lucide="info"></i>
-      {% if use_ai %}<span>An AI (DeepSeek) writes answers only from your university's website, official pages about studying in Germany and our checked FAQ. Each one is checked against the source; if anything is unclear, a counsellor answers. AI can still be wrong, so open the source before you pay or miss a date. You can also ask for videos and courses: such tips are general and not checked.</span></div>
+      {% if use_ai %}<span>An AI (DeepSeek) writes answers only from your university's website, official pages about studying in Germany and our checked FAQ. Each one is checked against the source; if anything is unclear, a counsellor answers. AI can still be wrong, so open the source before you pay or miss a date. It only answers questions about courses and the university. Tips for learning a subject are general and not checked.</span></div>
     <div class="small"><label class="check"><input type="checkbox" id="ai" checked>Use AI for my questions</label>
       <p class="xs muted">Your question is sent to DeepSeek, a company in China, without your name, email or phone number. Please leave out personal details. Without AI you get matching FAQ and website texts instead.</p></div>
       {% else %}<span>No AI model is used: answers come from a checked FAQ base{% if uni_sync %} and from your university's own website{% endif %}, so nothing is made up. Unmatched questions go to a counsellor.</span></div>{% endif %}
@@ -82,7 +82,7 @@
   const showOff = () => { if (off) off.hidden = !uni.value || !!uni.selectedOptions[0].dataset.on; };
   uni.addEventListener("change", () => { showOff(); startOver(); }); showOff();
   let first = "";      // the question the assistant asked back about
-  function startOver() { first = ""; replyTo.hidden = true; input.placeholder = "e.g. How long does the visa take?"; }
+  function startOver() { first = ""; replyTo.hidden = true; input.placeholder = "e.g. Which modules are in the first semester of Computer Science?"; }
   async function ask(text) {
     const asked = first; startOver();
     bubble("me", esc(text));

@@ -90,7 +90,7 @@ def names(asked: set, title: str) -> bool:
     """Does a question (its words) name this degree programme? "(Master)" in the title only has to fit when the question says one."""
     title = set(words(title))
     levels = {"bachelor", "master"}
-    topic = title - levels - {"program"}
+    topic = title - levels - {"program", "curriculum", "module", "modul", "handbook"}
     return bool(topic) and topic <= asked and (not asked & levels or not title & levels or bool(asked & title & levels))
 
 

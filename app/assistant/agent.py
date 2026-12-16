@@ -54,8 +54,8 @@ Rules:
   has to look up or ask at their own university.
 - If the question is too vague to answer (for example only "deadline" or "documents"), but one short reply from the student would
   make it answerable from these sources, return {"answerable": false, "ask": "your one short question to the student"}.
-  Do this only when you cannot simply give each case, and never when the question is about learning a subject, a language or a skill, about
-  videos, books or online courses, or about everyday life: return {"answerable": false} then, another assistant helps with that. The question to the student must not contain facts, numbers or links.
+  Do this only when you cannot simply give each case or an overview ("is there a scholarship" gets an overview), and never when the question is about learning a subject, a language or a skill, about
+  videos, books or online courses, or not about studying at all: return {"answerable": false} then. The question to the student must not contain facts, numbers or links.
 - Check which people a source is for: its path tells you. Rules for exchange students, partner universities, a scholarship or
   one degree programme do not apply to others. If the answer depends on something the student did not say (degree,
   nationality, admission-restricted or not), give each case.
@@ -67,11 +67,16 @@ Rules:
   Asked which language skills a programme needs, or whether it needs German: answer with the language it is taught in and the proof of that
   language that the sources ask for, and tell the student to check the programme's admission regulations. That is a clear answer;
   do not add that anything is missing or not needed.
+  A name with " | " in it, such as "Computer Science | Artificial Intelligence", is a field of study that contains several programmes, never
+  a programme: do not call it one. Name the programmes themselves.
+  Asked which programmes exist: use the sources with the path "List of degree programmes" and name all that fit, whatever
+  language they are taught in unless the student asks for one. The lists are complete for their heading.
   Never answer a general question from the page of one programme that the student did not name.
 - If a source contradicts itself or its text cannot be meant that way (a translation mistake), do not repeat that part; if the
   answer depends on it, return {"answerable": false}.
 - You do not know today's date. Never write "today", "tomorrow" or how much time is left. A date is over only if the line
   "Already over" under the source lists it; say so then. Any other date is still to come.
+- The sources describe the present. Asked about last year or any earlier time that they do not name: return {"answerable": false}.
 - Copy numbers, amounts, dates, times and email addresses exactly as the source writes them. Add no date of your own.
 - Include conditions and exceptions that could change what the student must do.
 - Never say in which state or city a university is, or is not, unless a source says it. If a rule depends on the federal state and the
@@ -89,7 +94,8 @@ Decide:
 - supported: true only if every statement in the answer is stated in the texts (widely known facts about countries are allowed). False if it turns
   silence of the texts into a "no", "not needed", "does not apply" or "only", or repeats a text that contradicts itself.
   Also false if it says in which state or city a university is or is not, and no text says so.
-  An answer about the language skills for a programme fits when it gives the programme's language of instruction.
+  Asked whether a programme needs German or English, or how much: an answer that gives the programme's language of instruction
+  and sends the student to the admission regulations fits and is complete, also when the texts name no language certificate.
   The line "(Already over: ...)" is added
   by our app from the real calendar and is always right: those dates are over, all others are still to come.
 - fits: true only if the answer really answers this question, and the texts apply to this student as far as known (not only to
@@ -101,6 +107,10 @@ Return only json: {"supported": true, "fits": true, "complete": true, "reason": 
 
 GREETING = re.compile(r"^\W*(hi+|hello|hey|good (morning|afternoon|evening)|namaste|hallo|thanks?( you)?( so much| a lot)?|ok(ay)?|"
                       r"bye|great|cool)( there| team| touchdown)?\W*$", re.I)
+CONTENT = re.compile(r"\b(modules?|subjects?|curriculum|syllabus|course content|contents?|topics?|classes|lectures|study plan|learn|taught in (the )?\w+ semester)\b", re.I)
+LISTING = re.compile(r"\b(which|what|list|all|any|are there|offer\w*|available|have)\b.*\b(program(me)?s?|courses?|degrees?|bachelor'?s?|master'?s?|studies)\b"
+                     r"|\b(can|could) (i|you|we|one) study\b|\b(program(me)?s|courses|degrees) (in|for|about|on|taught)\b", re.I)
+CURRICULUM = re.compile(r"curriculum|modul", re.I)
 FOLLOW_UP = re.compile(r"^\W*(and|or|but|what about|how about|also|then|same|that|this|it|there)\b", re.I)
 
 
@@ -114,6 +124,31 @@ def pieces(title: str, section: dict) -> list[str]:
             part = ""
         part += line + "\n"
     return [f"{head}\n{p}" for p in out + [part]]
+
+
+ADDRESS = re.compile(r"^(?P<root>.*/[^/]+/)(?P<field>[^/]+)/(?P<level>bachelor|master|part-time)s?/[^/]+/?$", re.I)
+
+
+def programme_lists(pages: list[dict]) -> list[dict]:
+    """Which programmes are there? No single page says it completely, so the app makes lists from the programme pages it has read:
+    one per field and level, and one per level of those taught in English."""
+    lists = {}
+    for p in pages:
+        at = ADDRESS.match(p["url"])
+        if not at or not fetch.PROGRAMME.search(p["url"]) or CURRICULUM.search(p["url"]):
+            continue
+        found = re.search(r"\bLanguage\n([^\n]{3,40})", "\n".join(s["text"] for s in json.loads(p["sections"])))
+        if not found:                   # an overview or information page, not a programme
+            continue
+        name = re.sub(r" \((Bachelor|Master|Part time)\)$", "", p["title"])
+        level = {"bachelor": "Bachelor's", "master": "Master's"}.get(at["level"].lower(), "Part-time")
+        line = f"- {name}, taught in {found[1].strip()}"
+        field = at["field"].replace("-", " ")
+        lists.setdefault((f"{level} programmes in the field {field}", at["root"] + at["field"] + "/"), set()).add(line)
+        if "english" in found[1].lower():
+            lists.setdefault((f"{level} programmes taught in English, in all fields", at["root"]), set()).add(line)
+    return [{"heading": h, "text": "\n".join(sorted(lines)), "context": "list of all degree programmes, courses, study offer",
+             "path": "List of degree programmes", "title": "", "url": url, "list": True} for (h, url), lines in lists.items()]
 
 
 def over(text: str) -> str:
@@ -209,8 +244,9 @@ class Assistant:
             if old and old[0] == version:
                 return old
         docs, vectors, owner = [], [], []
-        for p in db.rows(self.conn, """SELECT p.*, v.data, v.digest AS vdigest FROM uni_pages p LEFT JOIN ai_vectors v ON v.page_id = p.id
-                                       WHERE p.site_id = ? ORDER BY p.id""", (site["id"],)) if site else []:
+        pages = db.rows(self.conn, """SELECT p.*, v.data, v.digest AS vdigest FROM uni_pages p LEFT JOIN ai_vectors v ON v.page_id = p.id
+                                       WHERE p.site_id = ? ORDER BY p.id""", (site["id"],)) if site else []
+        for p in pages:
             parts = []
             for s in json.loads(p["sections"]):
                 path = " › ".join(dict.fromkeys(x for x in [p["title"], *s["context"].split(" > ")] if x and x != s["heading"]))
@@ -221,7 +257,7 @@ class Assistant:
                 if len(m) == len(parts):
                     vectors.append(m)
                     owner += parts
-        for d in self._faqs_and_steps(university_id):
+        for d in programme_lists(pages) + self._faqs_and_steps(university_id):
             if self.ready:
                 vectors.append(self._vector(d)[None])
                 owner.append(len(docs))
@@ -241,10 +277,13 @@ class Assistant:
                 with np.errstate(all="ignore"):     # numpy on Macs warns here without a reason
                     sims = matrix @ self.embed(question)
                 best, seen = float(sims.max()), []
+                if LISTING.search(question) and not CONTENT.search(question):      # "which programmes are there": the closest lists
+                    lists = sorted((j for j, i in enumerate(owner) if docs[i].get("list")), key=lambda j: -sims[j])
+                    points.update({owner[j]: 0.25 for j in lists[:3]})
                 for i in np.argsort(-sims):
                     if owner[i] not in seen:
                         seen.append(owner[i])
-                        points[owner[i]] = 1.5 / (10 + len(seen))
+                        points[owner[i]] = points.get(owner[i], 0) + 1.5 / (10 + len(seen))
                         if len(seen) >= 3 * k:
                             break
             except Exception:
@@ -259,7 +298,8 @@ class Assistant:
         asked, others = set(match.words(question)), 0
         for i in points:
             if docs[i].get("programme") and match.names(asked, docs[i]["title"]):
-                points[i] += 0.1
+                # its curriculum page for questions about what is taught, its main page for everything else
+                points[i] += 0.1 if bool(CONTENT.search(question)) == bool(CURRICULUM.search(docs[i]["url"])) else 0.03
         out, texts = [], set()
         for i in sorted(points, key=lambda i: -points[i]):
             if docs[i].get("programme") and not match.names(asked, docs[i]["title"]):
@@ -275,7 +315,7 @@ class Assistant:
     def greeting(self, text: str) -> str | None:
         if GREETING.match(text):
             return ("You're welcome! Ask me anything else about your studies." if re.search(r"thank|bye|great|cool|ok", text, re.I)
-                    else "Hi! Ask me about applying, deadlines, fees, visa, insurance, housing or enrolment.")
+                    else "Hi! Ask me about courses, applying, deadlines, fees, visa, insurance, housing or enrolment.")
         return None
 
     def _allowed(self, student_id) -> bool:
@@ -349,7 +389,7 @@ class Assistant:
         self.used += 1
 
         note, result = "", {}
-        for _ in range(2):              # a refused answer may be corrected once, and is then checked again in full
+        for _ in range(3):              # a refused answer may be corrected twice, and is then checked again in full
             out = self.ai.ask(WRITE, user + note)
             if out.get("answerable") is not True:
                 back = " ".join(str(out.get("ask") or "").split())

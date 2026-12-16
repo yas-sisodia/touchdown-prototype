@@ -53,7 +53,7 @@ def problem(answer: str, quotes: list[dict], sources: list[dict], question: str 
         if not isinstance(n, int) or not 1 <= n <= len(sources):
             return "A quote names a source that does not exist."
         s = sources[n - 1]
-        if len(text) < 8 or text not in plain(s["heading"] + "\n" + s["text"]) and text not in plain(s["text"]):
+        if len(text) < 8 or text not in plain(s["heading"] + "\n" + s["text"]) and text not in plain(s["text"]) and text not in plain(s["path"]):
             return f"This quote is not word for word in source {n}: {str(q.get('quote'))[:120]}"
         cited.add(n - 1)
     basis = "\n".join(f"{sources[i]['path']}\n{sources[i]['heading']}\n{sources[i]['text']}" for i in cited)

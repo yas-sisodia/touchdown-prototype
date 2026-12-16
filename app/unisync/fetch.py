@@ -36,8 +36,8 @@ UNWANTED = re.compile(r"/(person|people|staff|news|aktuelles|events?|veranstaltu
 # One page per degree programme: language, deadline, admission. They repeat the same headings with different answers, so they are
 # kept apart from the other pages (see match.SiteIndex and Assistant.search).
 PROGRAMME = re.compile(r"/(study-program(me)?s?|degree-program(me)?s?|courses-of-study|studienangebot|studiengaenge)/.+", re.I)
-PROGRAMME_PARTS = re.compile(r"curriculum|modul|/(team|persons?|news|projects?|downloads?|testimonials?)(/|$)", re.I)
-MAX_PROGRAMMES = 90
+PROGRAMME_PARTS = re.compile(r"/(team|abstracts[^/]*|sign-up[^/]*|persons?|news|projects?|downloads?|testimonials?)(/|$)", re.I)
+MAX_PROGRAMMES = 170
 LEVEL = re.compile(r"/(bachelor|master|part-time|further-education)s?/[^/]+", re.I)
 FILES = re.compile(r"\.(pdf|jpe?g|png|gif|svg|webp|zip|docx?|xlsx?|pptx?|mp4|mp3|ics|css|js|xml)$", re.I)
 
