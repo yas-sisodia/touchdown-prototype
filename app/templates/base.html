@@ -9,7 +9,7 @@
     // apply the saved theme before paint
     try { if (localStorage.getItem("touchdown-theme") === "dark") document.documentElement.dataset.theme = "dark"; } catch (e) {}
   </script>
-  <link rel="stylesheet" href="/static/style.css?v=3">
+  <link rel="stylesheet" href="/static/style.css?v=4">
   <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
 </head>
 <body>
@@ -48,6 +48,7 @@
     {% else %}
       {% set links = [("/", "home", "Overview"), ("/survey", "survey", "Survey")] %}
     {% endif %}
+    {% if with_reviews and role != "counsellor" %}{% set links = links + [("/reviews", "reviews", "Reviews")] %}{% endif %}
     {% for href, key, label in links %}
       <a href="{{ href }}" {% if active == key %}aria-current="page"{% endif %}>{{ label }}
         {% if key == "admin" and open_tickets %}<span class="nav-count">{{ open_tickets }}<span class="sr-only"> open</span></span>{% endif %}

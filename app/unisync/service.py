@@ -117,6 +117,7 @@ class Service:
         self.indexes = {}               # university id -> (version, SiteIndex)
         self.tried = {}                 # site id -> when, also when the database could not be written
         self.thread = None
+        self.after = None               # called after every round of the scheduler (the AI add-on makes its vectors)
 
     # ---------- schedule ----------
     def start(self):
@@ -139,6 +140,8 @@ class Service:
                     if self.stop.is_set():
                         return
                     self.sync(site_id)
+                if self.after:
+                    self.after()
             except Exception:
                 log.exception("unisync: unexpected error, trying again later")
             self.wake.wait(POLL_SECONDS)
@@ -278,12 +281,20 @@ class Service:
         return {"university": site["university"], "checked": site["last_ok"][:10], "score": found["score"],
                 "passed": all_dates_passed("\n".join(s["text"] for s in sections)), "sections": sections}
 
-    def answer(self, text: str, university_id: int | None, faq: dict | None) -> dict | None:
+    @staticmethod
+    def faq_is_better(text: str, faq: dict | None) -> bool:
+        """Written by a counsellor, written for this university, or asking the same question."""
+        return bool(faq) and (faq["source"] == "counsellor" or bool(faq["university_id"]) or Service.same_question(text, faq))
+
+    @staticmethod
+    def same_question(text: str, faq: dict) -> bool:
+        a, b = set(faq_engine.tokens(text)), set(faq_engine.tokens(faq["question"]))
+        return len(a & b) >= 0.75 * len(a | b)
+
+    def answer(self, text: str, university_id: int | None, faq: dict | None, student_id: int | None = None) -> dict | None:
         """Called by faq_engine.ask. faq is the entry it would answer with; None is returned when that one is better."""
-        if faq:
-            a, b = set(faq_engine.tokens(text)), set(faq_engine.tokens(faq["question"]))
-            if faq["source"] == "counsellor" or faq["university_id"] or len(a & b) >= 0.75 * len(a | b):
-                return None
+        if self.faq_is_better(text, faq):
+            return None
         try:
             return self.lookup(text, university_id)
         except Exception:
@@ -355,7 +366,7 @@ class Service:
                      visit=False)
 
 
-def routes(app, service: Service, page, require):
+def routes(app, service: Service, page, require, assistant=None):
     """The admin pages, and the student's "ask a counsellor instead" button."""
     conn = service.conn
     back = lambda **q: RedirectResponse("/admin/websites" + (f"?{urlencode(q)}" if q else ""), status_code=303)
@@ -382,7 +393,7 @@ def routes(app, service: Service, page, require):
     def websites(request: Request, error: str = "", ok: str = "", name: str = "", website: str = ""):
         require(request, "admin")
         return page(request, "websites.html", "websites", sites=sites(), error=error, ok=ok, form={"name": name, "website": website},
-                    answered=db.scalar(conn, "SELECT COUNT(*) FROM uni_answers"), hours=int(EVERY.total_seconds() // 3600))
+                    assistant=assistant, answered=db.scalar(conn, "SELECT COUNT(*) FROM uni_answers"), hours=int(EVERY.total_seconds() // 3600))
 
     @app.post("/admin/websites")
     def add_website(request: Request, name: str = Form(...), website: str = Form(...), city: str = Form(""),
@@ -402,8 +413,19 @@ def routes(app, service: Service, page, require):
         for p in pages:
             p["sections"] = json.loads(p["sections"])
         q = q.strip()[:500]
-        return page(request, "website.html", "websites", site=site, pages=pages, q=q,
-                    found=service.lookup(q, site["university_id"]) if q else None)
+        found, ai_note = None, ""
+        if q and assistant:
+            try:
+                found = assistant.think(q, site["university_id"])
+                if not found.get("answer"):
+                    found, ai_note = None, found["reason"] + (f' Refused answer: "{found["draft"]}"' if found.get("draft") else "")
+            except Exception as e:
+                ai_note = f"The AI could not be used: {e} Result without AI:"
+                found = service.lookup(q, site["university_id"])
+        elif q:
+            found = service.lookup(q, site["university_id"])
+        return page(request, "website.html", "websites", site=site, pages=pages, q=q, found=found, ai_note=ai_note,
+                    assistant=assistant)
 
     @app.post("/admin/websites/{sid}/update")
     def update_website(request: Request, sid: int):

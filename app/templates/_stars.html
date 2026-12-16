@@ -1,0 +1,9 @@
+{% macro stars(n, of=5) -%}
+  <span class="stars" role="img" aria-label="{{ n }} out of {{ of }} stars">{% for i in range(1, of + 1) %}<span aria-hidden="true" class="{{ 'on' if i <= (n | round | int) }}">★</span>{% endfor %}</span>
+{%- endmacro %}
+{% macro review_card(r) -%}
+  <div class="card stack-sm">{{ stars(r.stars) }}
+    <p class="web-text">{{ r.text }}</p>
+    <p class="xs muted">{{ r.name }}{% if r.university %} · {{ r.university }}{% endif %} · {{ r.created_at[:10] }}</p>
+    {% if r.reply %}<div class="notice bg-neutral small"><span><strong>Reply from the team:</strong> {{ r.reply }}</span></div>{% endif %}</div>
+{%- endmacro %}

@@ -7,15 +7,16 @@
   <a class="btn btn-ghost" href="/admin/websites"><i data-lucide="arrow-left"></i>All websites</a>
 </div>
 <section class="card">
-  <div class="card-head"><h2 class="card-title">Try a question</h2><span class="xs muted">Only looks at the website. Nothing is saved.</span></div>
+  <div class="card-head"><h2 class="card-title">Try a question</h2><span class="xs muted">{% if assistant %}Answered by the AI assistant.{% else %}Only looks at the website.{% endif %} Nothing is saved.</span></div>
   <form method="get" class="row" style="flex-wrap:nowrap">
     <label for="q" class="sr-only">Question</label>
     <input id="q" name="q" value="{{ q }}" maxlength="500" placeholder="e.g. When is the application deadline?" required>
     <button class="btn btn-primary" type="submit"><i data-lucide="search"></i>Try</button>
   </form>
   {% if q %}<div style="margin-top:16px">
+    {% if ai_note and found %}<p class="small t-approval" style="margin-bottom:8px">{{ ai_note }}</p>{% endif %}
     {% if found %}{{ website_answer(found) }}
-    {% else %}<div class="notice bg-approval t-approval"><i data-lucide="hourglass"></i><span>The website has no clear answer{% if site.paused %} (it is paused){% endif %}. The student gets a general FAQ answer if one fits, otherwise a counsellor answers.</span></div>{% endif %}
+    {% else %}<div class="notice bg-approval t-approval"><i data-lucide="hourglass"></i><span>{% if ai_note %}A counsellor would answer this one. {{ ai_note }}{% else %}The website has no clear answer{% if site.paused %} (it is paused){% endif %}. The student gets a general FAQ answer if one fits, otherwise a counsellor answers.{% endif %}</span></div>{% endif %}
   </div>{% endif %}
 </section>
 <section class="card" style="margin-top:16px">

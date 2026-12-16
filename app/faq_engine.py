@@ -90,7 +90,7 @@ def load_index(conn) -> FaqIndex:
 
 def ask(conn, text: str, student_id: int | None = None, website=None) -> dict:
     """Answer a question or escalate it. Always logs the question.
-    website: the optional unisync.Service, which may know the answer from the university's own website."""
+    website: the optional unisync.Service (answers from the university's website) or assistant.Assistant (with AI)."""
     uni = None
     if student_id:
         uni = db.scalar(conn, "SELECT university_id FROM students WHERE id = ?", (student_id,))
@@ -100,7 +100,9 @@ def ask(conn, text: str, student_id: int | None = None, website=None) -> dict:
     cover = index.coverage(text, best_i) if best is not None else 0.0
     # both checks: similar enough overall AND the entry covers most of what was asked
     auto = best is not None and best_score >= THRESHOLD and cover >= MIN_COVERAGE
-    site = website.answer(text, uni, best if auto else None) if website else None
+    site = website.answer(text, uni, best if auto else None, student_id) if website else None
+    if site and site.get("escalate"):
+        site, auto = None, False
     if site:
         auto, best, best_score, cover = True, None, site["score"], site["score"]
     with db.tx(conn):
@@ -118,7 +120,7 @@ def ask(conn, text: str, student_id: int | None = None, website=None) -> dict:
         "auto_answered": auto,
         "score": round(best_score, 3),
         "coverage": round(cover, 3),
-        "answer": "\n\n".join(s["text"] for s in site["sections"]) if site else best["answer"] if auto else None,
+        "answer": site.get("answer") or "\n\n".join(s["text"] for s in site["sections"]) if site else best["answer"] if auto else None,
         "matched_question": best["question"] if auto and best else None,
         "website": site,
         "ticket_id": ticket_id,

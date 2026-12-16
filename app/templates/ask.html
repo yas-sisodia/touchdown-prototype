@@ -23,7 +23,10 @@
     <div class="card-head" style="margin:0"><h2 class="card-title">Popular questions</h2></div>
     <div class="suggest">{% for s in suggestions %}<button type="button">{{ s }}</button>{% endfor %}</div>
     <div class="notice bg-frozen t-frozen"><i data-lucide="info"></i>
-      <span>No AI model is used: answers come from a checked FAQ base{% if uni_sync %} and from your university's own website{% endif %}, so nothing is made up. Unmatched questions go to a counsellor.</span></div>
+      {% if use_ai %}<span>An AI (DeepSeek) writes answers from your university's website and our checked FAQ only. Each one is checked against the source; if anything is unclear, a counsellor answers. AI can still be wrong, so open the source before you pay or miss a date.</span></div>
+    <div class="small"><label class="check"><input type="checkbox" id="ai" checked>Use AI for my questions</label>
+      <p class="xs muted">Your question is sent to DeepSeek, a company in China, without your name, email or phone number. Please leave out personal details. Without AI you get matching FAQ and website texts instead.</p></div>
+      {% else %}<span>No AI model is used: answers come from a checked FAQ base{% if uni_sync %} and from your university's own website{% endif %}, so nothing is made up. Unmatched questions go to a counsellor.</span></div>{% endif %}
   </aside>
 </div>
 
@@ -38,7 +41,7 @@
       <span class="icon-tile {{ 't-ok bg-ok' if answered else 't-approval bg-approval' }}"><i data-lucide="{{ 'circle-check' if answered else 'hourglass' }}"></i></span>
       <div class="grow stack-sm">
         <div class="row between"><strong>"{{ q.text }}"</strong>
-          {% if q.auto_answered and q.website %}<span class="badge t-ok bg-ok"><i data-lucide="globe"></i>From the university website</span>
+          {% if q.auto_answered and q.website %}<span class="badge t-ok bg-ok"><i data-lucide="{{ "sparkles" if q.website.ai else "globe" }}"></i>{{ "AI answer with source" if q.website.ai else "From the university website" }}</span>
           {% elif q.auto_answered %}<span class="badge t-ok bg-ok"><i data-lucide="bot"></i>Answered from FAQ</span>
           {% elif q.status == "answered" %}<span class="badge t-ok bg-ok"><i data-lucide="headset"></i>Answered by {{ q.counsellor or "a counsellor" }}</span>
           {% else %}<span class="badge t-approval bg-approval"><i data-lucide="hourglass"></i>Waiting for a counsellor</span>{% endif %}</div>
@@ -64,12 +67,34 @@
     const d = document.createElement("div"); d.className = "msg " + cls; d.innerHTML = html;
     chat.appendChild(d); chat.scrollTop = chat.scrollHeight; lucide.createIcons(); return d;
   }
+  const aiBox = document.getElementById("ai");
+  if (aiBox) {
+    try { aiBox.checked = localStorage.getItem("touchdown-ai") !== "off"; } catch (e) {}
+    aiBox.addEventListener("change", () => { try { localStorage.setItem("touchdown-ai", aiBox.checked ? "on" : "off"); } catch (e) {} });
+  }
   const esc = s => s.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   async function ask(text) {
     bubble("me", esc(text));
+    const wait = bubble("bot typing", "Looking it up…");
     const res = await fetch("/api/ask", { method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({ text, student_id: studentId }) });
-    const r = await res.json();
+      body: JSON.stringify({ text, student_id: studentId, ai: !aiBox || aiBox.checked }) }).catch(() => ({ ok: false, json: async () => ({}) }));
+    const r = await res.json().catch(() => ({}));
+    wait.remove();
+    if (!res.ok) { bubble("bot", "Something went wrong. Please try again in a moment."); return; }
+    if (r.greeting) { bubble("bot", esc(r.greeting)); return; }
+    if (r.website && r.website.ai) {
+      const w = r.website;
+      const b = bubble("bot", `<div class="web-text">${esc(w.answer)}</div>` +
+        (w.passed ? `<p class="xs t-approval">The dates in this answer are over. Ask a counsellor about the next ones.</p>` : "") +
+        `<details class="small" style="margin-top:8px"><summary>Exact words it is based on</summary>` +
+        w.sections.map(s => `<div class="web-part" style="margin-top:8px"><div class="xs muted">${esc(s.path)}</div><strong>${esc(s.heading)}</strong><p class="web-text quote">${esc(s.text)}</p></div>`).join("") + `</details>` +
+        [...new Map(w.sections.filter(s => s.url).map(s => [s.url, s])).values()].map(s => `<div><a class="xs" href="${esc(s.url)}" target="_blank" rel="noopener">Source: ${esc(s.path.split(" › ")[0] || s.heading)}</a></div>`).join("") +
+        `<div class="meta"><span class="badge t-ok bg-ok"><i data-lucide="sparkles"></i>AI answer with source</span>
+        ${w.checked ? `<span class="xs muted">website read ${esc(w.checked)}</span>` : ""}
+        <button class="btn btn-ghost btn-sm escalate" type="button" data-id="${r.question_id}"><i data-lucide="headset"></i>Not helpful? Ask a counsellor</button></div>`);
+      chat.scrollTop = b.offsetTop - chat.offsetTop - 60;
+      return;
+    }
     if (r.website) {
       const w = r.website;
       const b = bubble("bot", w.sections.map(s => `<div class="web-part"><div class="xs muted">${esc(s.path)}</div><strong>${esc(s.heading)}</strong>

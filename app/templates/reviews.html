@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% from "_macros.html" import badge %}
+{% from "_stars.html" import stars, review_card %}
+{% block title %}Reviews{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Reviews</h1>
+  <p>What students say about Touchdown, and what we should make better.</p>
+</div>
+{% set notes = {"saved": "Thank you! Your rating counts now. Your text appears here once the team has checked it.", "deleted": "Your review was deleted.", "moderated": "Saved."} %}
+{% if note in notes %}<div class="notice bg-ok t-ok" role="status" style="margin-bottom:16px"><i data-lucide="circle-check"></i><span>{{ notes[note] }}</span></div>{% endif %}
+
+<div class="grid g21">
+  <div class="stack">
+    <section class="card">
+      {% if total.n %}
+      <div class="row" style="gap:24px">
+        <div><div style="font-size:40px; font-weight:700; line-height:1">{{ total.average }}</div>{{ stars(total.average) }}
+          <p class="xs muted">{{ total.n }} {{ "rating" if total.n == 1 else "ratings" }}</p></div>
+        <div class="grow">{% for s, c in total.counts %}<div class="hbar" style="grid-template-columns: 52px 1fr 32px"><span>{{ s }} {{ "star" if s == 1 else "stars" }}</span><div class="bar"><span style="width: {{ 100 * c / total.n }}%"></span></div><span class="num">{{ c }}</span></div>{% endfor %}</div>
+      </div>
+      <p class="xs muted" style="margin-top:12px">Every rating from a student account counts, also when its text is not published.</p>
+      {% else %}<p class="muted">No reviews yet.{% if user and user.role == "student" %} Be the first!{% endif %}</p>{% endif %}
+    </section>
+    {% for r in reviews %}{{ review_card(r) }}{% endfor %}
+  </div>
+
+  {% if user and user.role == "student" %}
+  <form class="card" method="post" action="/reviews">
+    <div class="card-head"><h2 class="card-title">{{ "Your review" if mine else "Write a review" }}</h2>
+      {% if mine %}{{ badge("ok", "Published") if mine.status == "published" else badge("neutral", "Not published") if mine.status == "hidden" else badge("approval", "Being checked") }}{% endif %}</div>
+    <fieldset class="field star-input"><legend>How helpful is Touchdown for you?</legend>
+      {% for i in range(5, 0, -1) %}<input type="radio" id="s{{ i }}" name="stars" value="{{ i }}" required {% if mine and mine.stars == i %}checked{% endif %}><label for="s{{ i }}" title="{{ i }} {{ 'star' if i == 1 else 'stars' }}"><span class="sr-only">{{ i }} {{ "star" if i == 1 else "stars" }}</span><span aria-hidden="true">★</span></label>{% endfor %}</fieldset>
+    <div class="field"><label for="text">Your review (public, optional)</label><textarea id="text" name="text" maxlength="1000" placeholder="What helped you?">{{ mine.text if mine }}</textarea></div>
+    <div class="field"><label for="topic">What should we improve first?</label>
+      <select id="topic" name="topic"><option value="">No preference</option>{% for k, v in TOPICS.items() %}<option value="{{ k }}" {% if mine and mine.topic == k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="improve">Tell the team more (private, optional)</label><textarea id="improve" name="improve" maxlength="1000">{{ mine.improve if mine }}</textarea></div>
+    <div class="field"><label class="check"><input type="checkbox" name="anonymous" value="1" {% if mine and mine.anonymous %}checked{% endif %}>Do not show my first name</label></div>
+    <div class="field row"><button class="btn btn-primary" type="submit"><i data-lucide="send"></i>{{ "Update" if mine else "Send" }}</button>
+      {% if mine %}<button class="btn btn-ghost" type="submit" formaction="/reviews/delete" formnovalidate><i data-lucide="trash-2"></i>Delete</button>{% endif %}</div>
+  </form>
+  {% elif not user %}
+  <aside class="card stack-sm"><h2 class="card-title">Write a review</h2><p class="small">Log in with your student account to rate Touchdown.</p>
+    <a class="btn btn-primary" href="/login?next=/reviews"><i data-lucide="log-in"></i>Log in</a></aside>
+  {% elif user.role == "admin" %}
+  <aside class="card"><div class="card-head"><h2 class="card-title">What to improve first</h2></div>
+    {% set mx = topics[0][1] if topics else 1 %}
+    {% for k, n in topics %}<div class="hbar"><span>{{ TOPICS[k] }}</span><div class="bar"><span style="width: {{ 100 * n / mx }}%"></span></div><span class="num">{{ n }}</span></div>{% else %}<p class="small muted">No wishes yet.</p>{% endfor %}</aside>
+  {% endif %}
+</div>
+
+{% if user and user.role == "admin" %}
+<section class="card" style="margin-top:16px"><div class="card-head"><h2 class="card-title">All reviews</h2><span class="xs muted">Only admins see this part. Hide a text only for insults, spam or personal data.</span></div>
+  <ul class="list">{% for r in everything %}
+    <li><div class="grow stack-sm">
+      <div class="row between"><span>{{ stars(r.stars) }} <span class="small">{{ r.name }}{% if r.anonymous %} (wants no name shown){% endif %}</span> <span class="xs muted">{{ r.created_at }}</span></span>
+        {{ badge("ok", "Published") if r.status == "published" else badge("neutral", "Hidden") if r.status == "hidden" else badge("approval", "New") }}</div>
+      {% if r.text %}<p class="web-text">{{ r.text }}</p>{% endif %}
+      {% if r.topic or r.improve %}<p class="small web-text"><strong>Improve{% if r.topic %}: {{ TOPICS[r.topic] }}{% endif %}</strong>{% if r.improve %}
+{{ r.improve }}{% endif %}</p>{% endif %}
+      <form method="post" action="/admin/reviews/{{ r.id }}" class="row">
+        <label class="sr-only" for="reply{{ r.id }}">Reply</label><input id="reply{{ r.id }}" name="reply" value="{{ r.reply }}" maxlength="1000" placeholder="Public reply (optional)" style="flex:1; min-width:180px">
+        <button class="btn btn-primary btn-sm" name="status" value="published">Publish</button>
+        <button class="btn btn-ghost btn-sm" name="status" value="hidden">Hide</button></form>
+    </div></li>{% else %}<li class="muted">Nothing here yet.</li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% endblock %}

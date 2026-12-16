@@ -1,0 +1,196 @@
+"""The AI assistant with a pretend DeepSeek: only checked answers reach students, everything else goes to a counsellor."""
+import hashlib
+import json
+import re
+
+import httpx
+import numpy as np
+import pytest
+from fastapi.testclient import TestClient
+
+from app import db
+from app.assistant import agent, deepseek, verify
+from app.main import create_app
+from test_cloud import FakeFirestore
+from test_unisync import ADMIN, Web, ask, student
+
+GOOD = {"supported": True, "fits": True, "complete": True, "reason": ""}
+FEE = "The semester contribution is 199 € per semester"
+
+
+def embed(text):
+    """Words that are the same give vectors that are close."""
+    v = np.full(384, 1e-6, dtype=np.float32)
+    for w in re.findall(r"[a-z]{4,}", text.lower()):
+        v[int(hashlib.md5(w[:5].encode()).hexdigest(), 16) % 384] += 1
+    return v / np.linalg.norm(v)
+
+
+class Ai:
+    """Quotes `quote` from whichever source has it and says `answer`."""
+    def __init__(self):
+        self.answer, self.quote, self.verdict, self.error, self.sent = "You pay 199 € per semester.", FEE, GOOD, None, []
+
+    def ask(self, system, user, max_tokens=900):
+        self.sent.append(user)
+        if self.error:
+            raise deepseek.AiError(self.error)
+        if system == agent.CHECK:
+            return self.verdict
+        parts = re.split(r"\[Source (\d+)\]", user)
+        n = next((int(a) for a, b in zip(parts[1::2], parts[2::2]) if self.quote in b), None)
+        return {"answerable": True, "answer": self.answer, "quotes": [{"source": n, "quote": self.quote}]} if n else {"answerable": False}
+
+
+def build(web, ai, **kw):
+    app = create_app(uni_sync=True, ai=ai, embed=embed, **kw)
+    c = TestClient(app)
+    c.conn, c.service, c.assistant, c.ai = app.state.conn, app.state.website, app.state.assistant, ai
+    c.service.new_site = web.site
+    return c
+
+
+@pytest.fixture()
+def client(tmp_path, monkeypatch):
+    monkeypatch.setattr(agent, "CLOSE_ENOUGH", 0.15)
+    c = build(Web(), Ai(), db_path=str(tmp_path / "t.db"))
+    c.post("/login", data=ADMIN)
+    c.post("/admin/websites", data={"name": "Test University", "website": "www.test.example"})
+    site = db.one(c.conn, "SELECT * FROM uni_sites WHERE url LIKE '%test.example%'")
+    assert c.service.sync(site["id"]) is None and c.assistant.prepare() == 2
+    c.uni, c.site = site["university_id"], site["id"]
+    student(c, c.uni)
+    return c
+
+
+Q = "how much semester contribution must I pay for my studies"
+
+
+def test_checked_answer_with_its_source(client):
+    r = ask(client, Q)
+    w = r["website"]
+    assert r["auto_answered"] and r["answer"] == "You pay 199 € per semester." and w["ai"]
+    assert w["sections"][0]["url"] == "https://www.test.example/en/fees/" and w["sections"][0]["text"] == FEE
+    page = client.get("/ask").text
+    assert "You pay 199 € per semester." in page and "AI answer with source" in page and "DeepSeek" in page
+
+
+@pytest.mark.parametrize("change", [
+    {"answer": "You pay 299 € per semester."}, {"answer": "You pay 199 € until 15 July."}, {"answer": "Write to fees@uni.example, 199 €."},
+    {"quote": "not in any source"}, {"verdict": {**GOOD, "supported": False}}, {"verdict": {**GOOD, "fits": False}},
+    {"verdict": {**GOOD, "complete": False}}, {"verdict": {}}])
+def test_anything_unproven_goes_to_a_counsellor(client, change):
+    for k, v in change.items():
+        setattr(client.ai, k, v)
+    r = ask(client, Q)
+    assert not r["auto_answered"] and r["answer"] is None and r["ticket_id"]
+
+
+def test_without_deepseek_the_app_works_as_before(client):
+    client.ai.error = "The DeepSeek account has no balance left."
+    r = ask(client, "What fees do I have to pay?")
+    assert r["auto_answered"] and not r["website"].get("ai") and "199" in r["answer"]
+    client.cookies.clear()
+    client.post("/login", data=ADMIN)
+    assert "no balance left" in client.get("/admin/websites").text
+    assert "could not be used" in client.get(f"/admin/websites/{client.site}?q=What fees do I have to pay?").text
+
+
+def test_admin_can_try_a_question(client):
+    client.cookies.clear()
+    client.post("/login", data=ADMIN)
+    url = f"/admin/websites/{client.site}?q={Q}"
+    assert "You pay 199 € per semester." in client.get(url).text
+    client.ai.verdict = {**GOOD, "complete": False, "reason": "leaves out the exception"}
+    assert "leaves out the exception" in client.get(url).text
+    assert db.scalar(client.conn, "SELECT COUNT(*) FROM questions WHERE text = ?", (Q,)) == 0
+
+
+def test_nothing_personal_is_sent(client):
+    ask(client, "I am Meera, meera@example.com, +49 151 23456789, passport C01X00T47. How much semester contribution?")
+    sent = " ".join(client.ai.sent)
+    assert client.ai.sent and "semester contribution?" in sent
+    assert not [x for x in ("Meera", "meera", "23456789", "C01X00T47") if x in sent]
+
+
+def test_student_can_switch_the_ai_off(client):
+    r = client.post("/api/ask", json={"text": "What fees do I have to pay?", "ai": False}).json()
+    assert r["auto_answered"] and not r["website"].get("ai") and not client.ai.sent
+    ask(client, "and the semester contribution?")       # the earlier question stays private
+    assert "question just before" not in client.ai.sent[0]
+
+
+def test_follow_up_question_knows_the_one_before(client):
+    ask(client, Q)
+    client.ai.sent.clear()
+    ask(client, "and for the semester contribution?")
+    assert f"question just before: {Q}" in client.ai.sent[0]
+
+
+def test_greeting_is_not_a_ticket(client):
+    n = db.scalar(client.conn, "SELECT COUNT(*) FROM questions")
+    assert "Hi!" in ask(client, "Hello!")["greeting"] and "welcome" in ask(client, "thank you so much")["greeting"]
+    assert db.scalar(client.conn, "SELECT COUNT(*) FROM questions") == n
+
+
+def test_daily_limit(client, monkeypatch):
+    monkeypatch.setattr(agent, "PER_DAY", 1)
+    assert ask(client, Q)["website"]["ai"]
+    n = len(client.ai.sent)
+    ask(client, Q)
+    assert len(client.ai.sent) == n
+
+
+def test_changed_page_gets_new_vectors(client):
+    client.assistant.ai.quote, client.assistant.ai.answer = "The semester contribution is 222 € per semester", "It is 222 €."
+    assert not ask(client, Q)["auto_answered"]
+    web = client.service.new_site.__self__
+    web.pages["/en/fees/"] = web.pages["/en/fees/"].replace("199", "222")
+    assert client.service.sync(client.site) is None
+    assert client.assistant.prepare() == 1 and client.assistant.prepare() == 0
+    assert ask(client, Q)["answer"] == "It is 222 €."
+
+
+def test_vectors_survive_a_restart_on_firestore(monkeypatch):
+    monkeypatch.setattr(agent, "CLOSE_ENOUGH", 0.15)
+    monkeypatch.setenv("ADMIN_EMAIL", "boss@example.com")
+    monkeypatch.setenv("ADMIN_PASSWORD", "long-secret")
+    store, web = FakeFirestore(), Web()
+    c = build(web, Ai(), firestore=store)
+    c.service.add("Test University", "www.test.example", visit=False)
+    site = db.one(c.conn, "SELECT * FROM uni_sites WHERE url LIKE '%test.example%'")
+    c.service.sync(site["id"])
+    assert c.assistant.prepare() == 2 and len(store.data["ai_vectors"]) == 2
+    again = build(web, Ai(), firestore=store)
+    assert again.assistant.prepare() == 0
+    assert again.assistant.think(Q, site["university_id"])["answer"] == "You pay 199 € per semester."
+
+
+def test_off_without_a_key(tmp_path):
+    app = create_app(str(tmp_path / "off.db"), uni_sync=True)
+    assert app.state.assistant is None and not db.scalar(app.state.conn, "SELECT COUNT(*) FROM sqlite_master WHERE name = 'ai_vectors'")
+
+
+SOURCE = [{"heading": "Fees", "path": "Fees", "text": "Non-EU students pay 1,500 euros per semester – due by 1. March 2099.\nMail: info[at]uni.example"}]
+
+
+@pytest.mark.parametrize("answer,quote,ok", [
+    ("You pay 1.500 € by 1 March 2099.", "Non-EU students pay 1,500 euros per semester - due by 1. March 2099.", True),
+    ("You pay €1500. Write to info@uni.example.", "Non-EU students pay 1,500 euros", True),
+    ("You may pay 1,500 €.", "Non-EU students pay 1,500 euros", True),
+    ("You pay 1,600 €.", "Non-EU students pay 1,500 euros", False),
+    ("Pay by 1 May 2099.", "Non-EU students pay 1,500 euros", False),
+    ("See https://uni.example/fees", "Non-EU students pay 1,500 euros", False),
+    ("EU students pay.", "EU students pay nothing", False), ("", "Non-EU students pay 1,500 euros", False)])
+def test_fact_check(answer, quote, ok):
+    assert (verify.problem(answer, [{"source": 1, "quote": quote}], SOURCE) is None) == ok
+
+
+def test_deepseek_client():
+    replies = [httpx.Response(200, json={"choices": [{"message": {"content": ""}}]}),
+               httpx.Response(200, json={"choices": [{"message": {"content": json.dumps({"a": 1})}}], "usage": {"total_tokens": 7}}),
+               httpx.Response(402)]
+    ds = deepseek.DeepSeek("k", httpx.MockTransport(lambda r: replies.pop(0)))
+    assert ds.ask("json", "x") == {"a": 1} and ds.tokens == 7       # blank text is tried again
+    with pytest.raises(deepseek.AiError, match="balance"):
+        ds.ask("json", "x")

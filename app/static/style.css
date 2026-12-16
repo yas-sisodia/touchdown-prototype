@@ -229,3 +229,21 @@ details summary { cursor: pointer; font-weight: 500; }
 /* ---------- answers from a university website (app/unisync) ---------- */
 .web-part + .web-part { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
 .web-text { white-space: pre-line; margin: 4px 0; overflow-wrap: anywhere; }
+
+/* ---------- reviews ---------- */
+.stars { letter-spacing: 1px; color: var(--line); white-space: nowrap; }
+.stars .on { color: var(--brand-text); }
+fieldset { border: 0; margin: 0; padding: 0; }
+legend { font-size: 13px; font-weight: 500; margin-bottom: 6px; padding: 0; }
+.star-input { direction: rtl; text-align: left; }          /* reversed, so that "this star and the ones before it" works in CSS */
+.star-input legend { direction: ltr; }
+.star-input input { position: absolute; opacity: 0; width: auto; }
+.star-input label { display: inline-block; margin: 0; padding: 0 2px; font-size: 32px; line-height: 1; color: var(--line); cursor: pointer; }
+.star-input { display: flex; flex-wrap: wrap; justify-content: flex-end; }
+.star-input legend { width: 100%; float: left; }
+.star-input label:hover, .star-input label:hover ~ label, .star-input input:checked ~ label { color: var(--brand-text); }
+.star-input input:focus-visible + label { outline: 2px solid var(--brand-text); border-radius: 6px; }
+
+/* ---------- AI answers ---------- */
+.typing { color: var(--fg-muted); }
+.quote { border-left: 3px solid var(--brand-text); padding-left: 10px; }

@@ -13,5 +13,9 @@ services:
         sync: false
       - key: FIREBASE_KEY
         sync: false
+      - key: DEEPSEEK_API_KEY        # AI assistant; without it the app answers without AI
+        sync: false
+      - key: TOUCHDOWN_AI            # "0" switches the AI off
+        value: "1"
       - key: TOUCHDOWN_UNI_SYNC      # university websites: "0" switches the feature off
         value: "1"

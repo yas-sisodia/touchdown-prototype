@@ -12,7 +12,8 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
-from . import auth, db, faq_engine, insights, journey, seed, unisync
+from . import assistant as ai_addon
+from . import auth, db, faq_engine, insights, journey, reviews, seed, unisync
 
 HERE = os.path.dirname(__file__)
 
@@ -53,8 +54,11 @@ def open_database(db_path: str | None, firestore, tables: str = "", keys: dict |
     return conn
 
 
-def create_app(db_path: str | None = None, firestore=None, uni_sync: bool | None = None) -> FastAPI:
+def create_app(db_path: str | None = None, firestore=None, uni_sync: bool | None = None, with_reviews: bool | None = None,
+               ai=None, embed=None) -> FastAPI:
+    """The switches default to the environment. ai and embed replace DeepSeek and the vector model in tests."""
     website = None      # the university website add-on, when it is switched on
+    assistant = None    # the AI add-on, which needs the website add-on
 
     @asynccontextmanager
     async def lifespan(app):
@@ -68,19 +72,32 @@ def create_app(db_path: str | None = None, firestore=None, uni_sync: bool | None
     if firestore is None and db_path is None and os.environ.get("TOUCHDOWN_STORE") == "firestore":
         from .cloud import firestore_client
         firestore = firestore_client()
-    if unisync.enabled() if uni_sync is None else uni_sync:
+    tables, keys = "", {}
+    with_reviews = reviews.enabled() if with_reviews is None else with_reviews
+    if with_reviews:
+        tables, keys = reviews.SCHEMA, dict(reviews.KEYS)
+    uni_sync = unisync.enabled() if uni_sync is None else uni_sync
+    use_ai = uni_sync and (ai is not None or db_path is None and ai_addon.enabled())
+    if uni_sync:
         from .unisync import service as uni
-        conn = open_database(db_path, firestore, uni.SCHEMA, uni.KEYS)
+        tables, keys = tables + uni.SCHEMA, {**keys, **uni.KEYS}
+    if use_ai:
+        from .assistant import agent, deepseek, embed as vectors
+        tables, keys = tables + agent.SCHEMA, {**keys, **agent.KEYS}
+    conn = open_database(db_path, firestore, tables, keys)
+    if uni_sync:
         website = uni.Service(conn)
         website.add_example()
-    else:
-        conn = open_database(db_path, firestore)
-    app.state.website = website
+    if use_ai:
+        assistant = agent.Assistant(conn, website, ai or deepseek.DeepSeek(os.environ["DEEPSEEK_API_KEY"].strip()),
+                                    embed or vectors.Embedder())
+        website.after = assistant.prepare
+    app.state.website, app.state.assistant = website, assistant
     app.state.conn = conn
     app.mount("/static", StaticFiles(directory=os.path.join(HERE, "static")), name="static")
     tpl = Jinja2Templates(directory=os.path.join(HERE, "templates"))
     tpl.env.globals.update(L=lambda k: LABELS.get(k, k.replace("_", " ").capitalize()), tone=STATUS_TONE,
-                           demo_accounts=firestore is None, uni_sync=website is not None)
+                           demo_accounts=firestore is None, uni_sync=website is not None, use_ai=assistant is not None, with_reviews=with_reviews)
 
     @app.middleware("http")
     async def no_shared_cache(request: Request, call_next):
@@ -198,7 +215,9 @@ def create_app(db_path: str | None = None, firestore=None, uni_sync: bool | None
     # ---------- student side ----------
     @app.get("/", response_class=HTMLResponse)
     def home(request: Request):
-        return page(request, "home.html", "home", stats=insights.usage(conn))
+        return page(request, "home.html", "home", stats=insights.usage(conn),
+                    rating=reviews.summary(conn) if with_reviews else None,
+                    voices=reviews.published(conn, 3) if with_reviews else [])
 
     @app.get("/journey", response_class=HTMLResponse)
     def journey_form(request: Request):
@@ -264,6 +283,7 @@ def create_app(db_path: str | None = None, firestore=None, uni_sync: bool | None
     class Ask(BaseModel):
         text: str
         student_id: int | None = None
+        ai: bool = True         # the student may switch the AI off
 
     @app.post("/api/ask")
     def api_ask(request: Request, body: Ask):
@@ -273,7 +293,9 @@ def create_app(db_path: str | None = None, firestore=None, uni_sync: bool | None
         text = body.text.strip()
         if not text:
             raise HTTPException(400, "Empty question")
-        return faq_engine.ask(conn, text[:500], body.student_id, website)
+        if assistant and (hello := assistant.greeting(text)):
+            return {"greeting": hello}
+        return faq_engine.ask(conn, text[:500], body.student_id, assistant if assistant and body.ai else website)
 
     # ---------- surveys ----------
     @app.get("/survey", response_class=HTMLResponse)
@@ -474,7 +496,9 @@ def create_app(db_path: str | None = None, firestore=None, uni_sync: bool | None
         return JSONResponse(tl)
 
     if website:
-        uni.routes(app, website, page, require)
+        uni.routes(app, website, page, require, assistant)
+    if with_reviews:
+        reviews.routes(app, conn, page, require, current_user)
 
     @app.get("/healthz")
     def health():

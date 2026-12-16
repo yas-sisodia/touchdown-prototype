@@ -58,6 +58,14 @@ WHEN_A = re.compile(r"\d|\b(day|week|month|year|semester|january|february|march|
                     r"november|december)s?\b", re.I)
 
 
+POLITE = re.compile(r"\b(can|could|would|will) you (please |kindly )?(tell|explain|show|give|help|let|inform)( to)?( me| us)?\b|"
+                    r"\bhelp me (to )?(understand|find|know)\b", re.I)
+
+
+def personal(question: str) -> bool:
+    return bool(PERSONAL.search(POLITE.sub(" ", question)))
+
+
 def words(text: str) -> list[str]:
     text = re.sub(r"\buniversit(y|ies) of applied sciences?\b", "university", text, flags=re.I)
     text = re.sub(r"\bre-(?=regist|enrol)", "re", text.lower())
@@ -122,7 +130,7 @@ class SiteIndex:
 
     def answer(self, question: str) -> dict | None:
         """{score, sections: [...]} when the website answers the question, else None."""
-        if PERSONAL.search(question):
+        if personal(question):
             return None
         good = [x for x in self.search(question) if x[1] >= MIN_COVERAGE and
                 (x[2] >= MIN_HEADING or x[1] > 0.999 and x[2] >= MIN_HEADING_FULL and x[4] >= MIN_FOCUS)]

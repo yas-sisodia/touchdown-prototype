@@ -9,6 +9,9 @@
 </div>
 {% if error %}<div class="notice bg-blocked t-blocked" role="alert" style="margin-bottom:16px"><i data-lucide="circle-alert"></i><span>{{ error }}</span></div>{% endif %}
 {% if ok %}<div class="notice bg-ok t-ok" role="status" style="margin-bottom:16px"><i data-lucide="circle-check"></i><span>{{ ok }}</span></div>{% endif %}
+{% if assistant %}<div class="notice {{ 'bg-approval t-approval' if assistant.error else 'bg-neutral' }}" style="margin-bottom:16px"><i data-lucide="sparkles"></i>
+  <span><strong>AI assistant (DeepSeek) is on.</strong> {% if assistant.error %}Last problem: {{ assistant.error }} Until it is solved, questions are answered without AI.
+    {% else %}It answers from these websites and the FAQ, and every answer is checked against the source text. {{ assistant.used }} questions since the last restart or midnight.{% endif %}</span></div>{% endif %}
 <div class="grid g21">
   <section class="card"><div class="card-head"><h2 class="card-title">Connected universities</h2></div>
     <ul class="list">{% for s in sites %}
