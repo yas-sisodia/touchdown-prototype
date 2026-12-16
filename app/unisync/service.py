@@ -409,7 +409,7 @@ def routes(app, service: Service, page, require, assistant=None):
             service.add(name, website, city, winter_start, summer_start)
         except fetch.SiteError as e:
             return back(error=str(e), name=name, website=website)
-        return back(ok=f"{name.strip()} was added. Its website is being read now; this takes about a minute.")
+        return back(ok=f"{name.strip()} was added. Its website is being read now; this takes one to three minutes.")
 
     @app.get("/admin/websites/{sid}", response_class=HTMLResponse)
     def website_detail(request: Request, sid: int, q: str = ""):

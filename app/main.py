@@ -216,6 +216,8 @@ def create_app(db_path: str | None = None, firestore=None, uni_sync: bool | None
     @app.get("/", response_class=HTMLResponse)
     def home(request: Request):
         return page(request, "home.html", "home", stats=insights.usage(conn),
+                    faqs=db.rows(conn, "SELECT question, answer FROM faqs WHERE university_id IS NULL AND source != 'counsellor'"
+                                       " ORDER BY id LIMIT 6"),
                     rating=reviews.summary(conn) if with_reviews else None,
                     voices=reviews.published(conn, 3) if with_reviews else [])
 

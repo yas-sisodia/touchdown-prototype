@@ -84,7 +84,7 @@ Render shows the public address. Every later push to GitHub updates the site. Go
 
 With `TOUCHDOWN_UNI_SYNC=1` Touchdown reads the public website of each connected university once every 24 hours and
 answers that university's students from it. HS Aalen (https://www.hs-aalen.de/) is connected as the example.
-Start it locally with `./run_local.sh`.
+Start it locally with `./start.sh` (runs in the background, stop with `./start.sh stop`) or `./run_local.sh` (in this terminal).
 
 - **Add a university**: log in as admin, open **Websites**, enter its name and website. It is read within a minute and
   students can pick it at sign-up.

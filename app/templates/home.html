@@ -1,29 +1,52 @@
 {% extends "base.html" %}
 {% from "_macros.html" import stat %}
 {% from "_stars.html" import stars, review_card %}
+{% from "_phone.html" import phone %}
 {% block title %}Overview{% endblock %}
+{% macro start_buttons() %}
+  {% if not user %}<a class="btn btn-primary" href="/signup">Create a student account</a><a class="btn btn-ghost" href="/login">Log in</a>
+  {% elif user.role == "student" %}<a class="btn btn-primary" href="/journey">My journey</a><a class="btn btn-ghost" href="/ask">Ask a question</a>
+  {% else %}<a class="btn btn-primary" href="/admin">Student queries</a>{% if user.role == "admin" %}<a class="btn btn-ghost" href="/insights">Survey insights</a>{% endif %}{% endif %}
+{% endmacro %}
 {% block content %}
-<section class="hero">
-  <span class="eyebrow"><i data-lucide="plane-landing"></i>From offer letter to arrival</span>
-  <h1>Every pre-arrival step, deadline and answer in one place.</h1>
-  <p>Touchdown gives international students a personal, university-specific checklist from offer letter to arrival,
-    answers the routine questions automatically and hands the rest to a counsellor. Consultancies and universities
-    save hours of repeated emails.</p>
-  <div class="row">
-    {% if not user %}
-      <a class="btn btn-primary" href="/signup"><i data-lucide="user-plus"></i>Create a student account</a>
-      <a class="btn btn-ghost" href="/login"><i data-lucide="log-in"></i>Log in</a>
-    {% elif user.role == "student" %}
-      <a class="btn btn-primary" href="/journey"><i data-lucide="route"></i>My journey</a>
-      <a class="btn btn-ghost" href="/ask"><i data-lucide="message-circle-question"></i>Ask a question</a>
-    {% else %}
-      <a class="btn btn-primary" href="/admin"><i data-lucide="headset"></i>Student queries</a>
-      {% if user.role == "admin" %}<a class="btn btn-ghost" href="/insights"><i data-lucide="chart-column"></i>Survey insights</a>{% endif %}
-    {% endif %}
+<nav class="dots" aria-label="Sections of this page">
+  {% for id, name in [("start", "Start"), ("product", "The product"), ("answers", "Checked answers"), ("who", "Who it helps")]
+      + ([("voices", "Reviews")] if voices else []) + ([("faq", "Questions")] if faqs else []) %}<a href="#{{ id }}" aria-label="{{ name }}" title="{{ name }}"></a>{% endfor %}
+</nav>
+
+<section class="hero" id="start" data-dot>
+  <div>
+    <h1>Touchdown</h1>
+    <p class="tagline">Know your next step. Arrive ready.</p>
+    <p class="lead">Every pre-arrival step, deadline and answer in one place: a personal checklist from offer letter to arrival,
+      instant answers to routine questions and a counsellor for the rest.</p>
+    <p class="live"><span></span>Student sign-up is open</p>
+    <div class="row">{{ start_buttons() }}</div>
+  </div>
+  <div class="float">{{ phone([0]) }}</div>
+</section>
+
+<section class="helps" aria-label="Touchdown helps with">
+  <p class="kicker grey">Helps you with</p>
+  <div class="marquee"><div>{% for n in (1, 2) %}<ul {% if n == 2 %}aria-hidden="true"{% endif %}>{% for x in ["APS certificate", "Blocked account", "Student visa", "Health insurance", "Housing", "Enrolment", "Address registration", "Semester fees"] %}<li>{{ x }}</li>{% endfor %}</ul>{% endfor %}</div></div>
+</section>
+
+<section class="story" id="product" data-dot>
+  <div class="story-in">
+    <p class="kicker">The product</p>
+    <h2>One timeline. One clear next step.</h2>
+    <div class="story-grid">
+      <ol>
+        <li class="on"><button type="button"><strong>Your personal timeline</strong><span>Pick your university and semester. Touchdown works out a due date for every step, using that university's own rules.</span></button></li>
+        <li><button type="button"><strong>Instant answers</strong><span>Ask in your own words. Routine questions are answered straight away, with the text they come from.</span></button></li>
+        <li><button type="button"><strong>A person when it matters</strong><span>When the answer is not certain, Touchdown does not guess. A counsellor replies, and you see it under your questions.</span></button></li>
+      </ol>
+      <div class="story-phone">{{ phone([0, 1, 2]) }}<button class="arrow" type="button" aria-label="Next"><i data-lucide="chevron-right"></i></button></div>
+    </div>
   </div>
 </section>
 
-<section class="section">
+<section class="section reveal" aria-label="Touchdown in numbers">
   <div class="grid g4">
     {{ stat("Students on Touchdown", stats.students, "with a personal timeline", "users") }}
     {{ stat("Questions answered automatically", (stats.auto_rate * 100) | round | int ~ "%",
@@ -33,38 +56,93 @@
   </div>
 </section>
 
-<section class="section">
-  <h2>How it works</h2>
-  <div class="grid g3 steps">
-    <div class="card stack-sm"><h3>Personal timeline</h3>
-      <p class="muted small">The student picks their university and semester. Touchdown builds every step (APS certificate, blocked
-        account, visa, insurance, housing, Anmeldung) with a due date, using that university's own rules.</p></div>
-    <div class="card stack-sm"><h3>Instant answers, honest escalation</h3>
-      <p class="muted small">Routine questions are matched against a curated FAQ base. When the match is weak, the question goes
-        to a counsellor instead of guessing, and the counsellor's answer can become a new FAQ entry.</p></div>
-    <div class="card stack-sm"><h3>Evidence for the business model</h3>
-      <p class="muted small">Student and institution surveys feed the insights page: how confusing the process is, what students
-        and institutions would pay, and a B2B pricing proposal per institution size.</p></div>
+<section class="section reveal" id="answers" data-dot>
+  <p class="kicker">Checked answers</p>
+  <h2>No source, no answer.</h2>
+  <p class="lead">A wrong deadline can cost a student their place. So every automatic answer has to come from a text we can show.</p>
+  <div class="slider"><button class="arrow prev" type="button" aria-label="Back"><i data-lucide="chevron-left"></i></button>
+    <div class="track" tabindex="0">
+      {% set cards = [("calendar-check", "Rules", "Your university's own steps", "University rules replace the general ones, so due dates fit the semester you start in.")] %}
+      {% if uni_sync %}{% set cards = cards + [("globe", "Website", "Read from the university", "The public website of a connected university is read again every day. Each answer links to the page.")] %}{% endif %}
+      {% if use_ai %}{% set cards = cards + [("quote", "Quotes", "Word for word", "The AI must quote its source. Numbers, dates and addresses that are not in the quoted text are refused."),
+        ("shield-check", "Second check", "Checked before you see it", "A second check looks for unsupported statements and missing conditions.")] %}{% endif %}
+      {% set cards = cards + [("book-open", "FAQ", "Written by people", "Routine questions are answered from a curated FAQ base that counsellors extend."),
+        ("headset", "Counsellor", "When in doubt, a person", "Unclear and personal questions go to a counsellor. A good answer can become a new FAQ entry.")] %}
+      {% for icon, kind, title, text in cards %}<article class="slide"><span class="slide-art"><i data-lucide="{{ icon }}"></i></span>
+        <p class="kicker grey">{{ kind }}</p><h3>{{ title }}</h3><p class="small muted">{{ text }}</p></article>{% endfor %}
+    </div><button class="arrow next" type="button" aria-label="Next"><i data-lucide="chevron-right"></i></button></div>
+</section>
+
+<section class="section reveal" id="who" data-dot>
+  <p class="kicker">Who it helps</p>
+  <h2>Less guessing, fewer repeated emails.</h2>
+  <div class="panels">
+    {% for icon, title, text, points, href, link in [
+      ("graduation-cap", "For students", "After the offer letter comes a chain of steps, each with its own deadline. Touchdown puts them in order and tells you what to do next.",
+       ["A timeline for your university and semester", "Answers without waiting for an email", "Replies from counsellors in one place"], "/journey", "My journey"),
+      ("headset", "For counsellors", "Routine questions are answered automatically. What needs a person arrives in one list, with the student's university and semester.",
+       ["One list of open questions", "See which students are behind", "Write an answer once, reuse it as FAQ"], "/admin", "Student queries"),
+      ("building-2", "For universities", "Universities and consultancies get their own rules into every timeline, and see from surveys what students need.",
+       ["Own rules and deadlines", "Survey insights and pricing", "Data export for every table"], "/survey?kind=institution", "Institution survey")] %}
+    <article class="panel {% if loop.first %}on{% endif %}"><button type="button" aria-expanded="{{ 'true' if loop.first else 'false' }}"><span class="icon-tile"><i data-lucide="{{ icon }}"></i></span><span>{{ title }}</span></button>
+      <div class="panel-body"><p>{{ text }}</p><ul>{% for p in points %}<li><i data-lucide="check"></i>{{ p }}</li>{% endfor %}</ul><a class="more" href="{{ href }}">{{ link }} →</a></div></article>{% endfor %}
   </div>
 </section>
 
 {% if voices %}
-<section class="section">
-  <div class="row between" style="margin-bottom:16px"><h2 style="margin:0">What students say</h2>
-    <a href="/reviews">{{ stars(rating.average) }} {{ rating.average }} from {{ rating.n }} {{ "rating" if rating.n == 1 else "ratings" }}</a></div>
+<section class="section reveal" id="voices" data-dot>
+  <div class="row between"><div><p class="kicker">Voices</p><h2>What students say.</h2></div>
+    <a class="more" href="/reviews">{{ stars(rating.average) }} {{ rating.average }} from {{ rating.n }} {{ "rating" if rating.n == 1 else "ratings" }} →</a></div>
   <div class="grid g3">{% for r in voices %}{{ review_card(r) }}{% endfor %}</div>
 </section>
 {% endif %}
 
-<section class="section">
-  <h2>Three views</h2>
-  <div class="grid g3">
-    <a class="card stack-sm" href="/journey"><span class="icon-tile t-brand bg-brand"><i data-lucide="graduation-cap"></i></span>
-      <h3>Students</h3><p class="muted small">Create an account, get a personal timeline, ask questions and read counsellor answers.</p></a>
-    <a class="card stack-sm" href="/admin"><span class="icon-tile t-approval bg-approval"><i data-lucide="headset"></i></span>
-      <h3>Counsellors</h3><p class="muted small">Answer and resolve escalated student queries, and see which students are behind.</p></a>
-    <a class="card stack-sm" href="/admin/users"><span class="icon-tile t-frozen bg-frozen"><i data-lucide="shield"></i></span>
-      <h3>Admins</h3><p class="muted small">Everything counsellors see, plus insights, data, CSV export and staff accounts.</p></a>
-  </div>
+{% if faqs %}
+<section class="section reveal" id="faq" data-dot>
+  <p class="kicker">Frequently asked questions</p>
+  <h2>Answered briefly.</h2>
+  <div class="card faq">{% for f in faqs %}<details name="faq"><summary>{{ f.question }}<i data-lucide="chevron-down"></i></summary><p>{{ f.answer }}</p></details>{% endfor %}</div>
 </section>
+{% endif %}
+
+<section class="card cta reveal">
+  <div><h2>Know your next step. Arrive ready.</h2><p class="muted">{% if user %}Pick up where you left off.{% else %}Create an account and see your timeline in a minute.{% endif %}</p>
+    <div class="row">{{ start_buttons() }}</div></div>
+  <div class="cta-phone">{{ phone([1]) }}</div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  // product story: the phone changes while scrolling, or by click
+  const story = document.querySelector(".story"), items = [...story.querySelectorAll("li")], screens = [...story.querySelectorAll(".screen")];
+  let now = 0;
+  const show = i => { now = i; items.forEach((x, n) => x.classList.toggle("on", n === i)); screens.forEach((x, n) => x.classList.toggle("on", n === i)); };
+  const sticky = () => getComputedStyle(story.firstElementChild).position === "sticky";
+  const room = () => story.offsetHeight - innerHeight;
+  const jump = i => { if (sticky()) scrollTo({ top: story.offsetTop + room() * (i + 0.5) / items.length, behavior: "smooth" }); else show(i); };
+  items.forEach((x, i) => x.firstElementChild.addEventListener("click", () => jump(i)));
+  story.querySelector(".arrow").addEventListener("click", () => jump((now + 1) % items.length));
+  // dots on the right
+  const parts = [...document.querySelectorAll("[data-dot]")], dots = [...document.querySelectorAll(".dots a")];
+  const onScroll = () => {
+    if (sticky()) show(Math.max(0, Math.min(items.length - 1, Math.floor((scrollY - story.offsetTop) / room() * items.length))));
+    let at = 0; parts.forEach((p, i) => { if (p.getBoundingClientRect().top < innerHeight / 2) at = i; });
+    dots.forEach((d, i) => d.toggleAttribute("aria-current", i === at));
+  };
+  addEventListener("scroll", onScroll, { passive: true }); addEventListener("resize", onScroll); onScroll();
+  // slider
+  document.querySelectorAll(".slider").forEach(s => {
+    const t = s.querySelector(".track"), by = d => t.scrollBy({ left: d * (t.firstElementChild.offsetWidth + 16), behavior: "smooth" });
+    const [a, b] = [s.querySelector(".prev"), s.querySelector(".next")];
+    a.addEventListener("click", () => by(-1)); b.addEventListener("click", () => by(1));
+    const ends = () => { a.disabled = t.scrollLeft < 4; b.disabled = t.scrollLeft + t.clientWidth > t.scrollWidth - 4; };
+    t.addEventListener("scroll", ends, { passive: true }); addEventListener("resize", ends); ends();
+  });
+  // who it helps
+  const panels = [...document.querySelectorAll(".panel")];
+  panels.forEach(p => p.firstElementChild.addEventListener("click", () => panels.forEach(x => {
+    x.classList.toggle("on", x === p); x.firstElementChild.setAttribute("aria-expanded", x === p); })));
+})();
+</script>
 {% endblock %}

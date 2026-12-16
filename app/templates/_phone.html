@@ -1,0 +1,16 @@
+{# A drawn phone with example screens. 0 = next step, 1 = answer with source, 2 = counsellor. #}
+{% macro phone(screens=[0]) -%}
+<div class="phone" role="img" aria-label="Example of Touchdown on a phone"><div class="phone-in" aria-hidden="true">
+  {% if 0 in screens %}<div class="screen s-red on"><span class="ph-top"><b>T</b>Touchdown</span>
+    <div class="ring"><small>Next step</small><strong>APS certificate</strong><small>12 days left</small></div>
+    <div class="ph-list"><span class="done">Accept the offer</span><span>Blocked account</span><span>Visa appointment</span></div></div>{% endif %}
+  {% if 1 in screens %}<div class="screen s-white {% if screens[0] == 1 %}on{% endif %}"><span class="ph-top"><b>T</b>My questions</span>
+    <p class="ph-me">How long does the visa take?</p>
+    <p class="ph-bot">Plan 6 to 12 weeks from booking the appointment to receiving the visa.<em>Answer with source</em></p>
+    <p class="ph-me">When should I book?</p><p class="ph-bot">As soon as you have the offer letter and the APS certificate.</p></div>{% endif %}
+  {% if 2 in screens %}<div class="screen s-dark {% if screens[0] == 2 %}on{% endif %}"><span class="ph-top"><b>T</b>My questions</span>
+    <p class="ph-me">Can I bring my scooter from India?</p>
+    <div class="ring small-ring"><small>Not sure?</small><strong>A counsellor answers</strong></div>
+    <div class="ph-list"><span class="done">Question sent</span><span class="done">Counsellor replied</span></div></div>{% endif %}
+</div></div>
+{%- endmacro %}

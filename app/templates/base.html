@@ -3,37 +3,26 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#c8102e">
+  <meta name="theme-color" content="#ffffff">
   <title>{% block title %}Touchdown{% endblock %} · Touchdown</title>
   <script>
+    document.documentElement.classList.add("js");
     // apply the saved theme before paint
     try { if (localStorage.getItem("touchdown-theme") === "dark") document.documentElement.dataset.theme = "dark"; } catch (e) {}
   </script>
-  <link rel="stylesheet" href="/static/style.css?v=4">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='10' fill='%23c8102e'/%3E%3Cpath d='M9 9h14v4h-5v11h-4V13H9z' fill='white'/%3E%3C/svg%3E">
+  <link rel="preload" href="/static/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/static/style.css?v=5">
   <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
 </head>
 <body>
 <a href="#main" class="sr-only">Skip to content</a>
-<header class="header">
-  <div class="banner"><div class="banner-inner">
-    <a href="/" class="logo"><span class="logo-mark" aria-hidden="true">T</span>Touchdown</a>
-    <div class="header-right">
-      {% if user and user.role == "admin" %}
-      <p class="pill-status" title="{% if sample %}Survey charts include synthetic sample answers{% else %}Only real answers{% endif %}">
-        <span class="dot {% if not sample %}ok{% endif %}" aria-hidden="true"></span>{% if sample %}Sample data{% else %}Live data{% endif %}
-      </p>
-      {% endif %}
-      {% if user %}
-        <span class="xs who" title="{{ user.email }}">{{ user.name }} · {{ user.role | capitalize }}</span>
-        <form method="post" action="/logout"><button class="btn btn-ghost btn-sm" type="submit"><i data-lucide="log-out"></i>Log out</button></form>
-      {% else %}
-        <a class="btn btn-ghost btn-sm" href="/login" {% if active == "login" %}aria-current="page"{% endif %}>Log in</a>
-        <a class="btn btn-primary btn-sm" href="/signup">Create account</a>
-      {% endif %}
-      <button class="icon-btn" id="theme" type="button" aria-label="Switch theme"><i data-lucide="moon"></i></button>
-    </div>
-  </div></div>
-  <nav class="nav" aria-label="Main">
+<div class="ribbons" aria-hidden="true"><svg viewBox="0 0 1440 1800" preserveAspectRatio="none">
+  <path d="M-80 260C260 300 420 640 860 690S1380 620 1560 520"/><path d="M1560 820C1180 1010 900 800 520 960S60 1260-80 1230"/>
+  <path d="M-80 1480C320 1400 620 1620 960 1560S1400 1330 1560 1380"/></svg></div>
+<header class="header"><div class="header-in">
+  <a href="/" class="logo"><span class="logo-mark" aria-hidden="true">T</span>Touchdown</a>
+  <nav class="nav" id="menu" aria-label="Main">
     {% set role = user.role if user else none %}
     {% if role == "student" %}
       {% set links = [("/", "home", "Overview"), ("/journey", "journey", "My journey"), ("/ask", "ask", "My questions"),
@@ -54,11 +43,35 @@
         {% if key == "admin" and open_tickets %}<span class="nav-count">{{ open_tickets }}<span class="sr-only"> open</span></span>{% endif %}
       </a>
     {% endfor %}
+    {% if user %}<span class="menu-who">{{ user.name }} · {{ user.role | capitalize }}</span>{% endif %}
   </nav>
-</header>
+  <div class="header-right">
+    {% if user and user.role == "admin" %}
+    <p class="pill-status" title="{% if sample %}Survey charts include synthetic sample answers{% else %}Only real answers{% endif %}">
+      <span class="dot {% if not sample %}ok{% endif %}" aria-hidden="true"></span>{% if sample %}Sample data{% else %}Live data{% endif %}</p>
+    {% endif %}
+    <button class="icon-btn" id="theme" type="button" aria-label="Switch theme"><i data-lucide="moon"></i></button>
+    {% if user %}
+      <span class="avatar" title="{{ user.name }} · {{ user.role | capitalize }} · {{ user.email }}">{{ user.name[:1] | upper }}</span>
+      <form method="post" action="/logout"><button class="btn btn-ghost btn-sm" type="submit">Log out</button></form>
+    {% else %}
+      <a class="btn btn-ghost btn-sm" href="/login" {% if active == "login" %}aria-current="page"{% endif %}>Log in</a>
+      <a class="btn btn-primary btn-sm wide-only" href="/signup">Create account</a>
+    {% endif %}
+    <button class="icon-btn menu-btn" type="button" aria-label="Menu" aria-controls="menu" aria-expanded="false"><i data-lucide="menu"></i></button>
+  </div>
+</div></header>
 <main id="main">
   {% block content %}{% endblock %}
-  <footer class="footer">Touchdown prototype · InnoConsult AWP project team · Demo data only: universities, rules and survey answers are examples.</footer>
+  <footer class="footer card">
+    <div class="foot-grid">
+      <div class="stack-sm"><h2>Stay on track</h2><p class="small muted">Pre-arrival guidance for international students, from offer letter to arrival.</p>
+        <div class="row">{% if user %}<a class="btn btn-primary btn-sm" href="{{ '/journey' if user.role == 'student' else '/admin' }}">{{ "My journey" if user.role == "student" else "Student queries" }}</a>{% else %}<a class="btn btn-primary btn-sm" href="/signup">Create account</a><a class="btn btn-ghost btn-sm" href="/login">Log in</a>{% endif %}</div></div>
+      <div><p class="kicker">Product</p><a href="/#product">How it works</a><a href="/#answers">Checked answers</a><a href="/#who">Who it helps</a><a href="/#faq">Questions</a></div>
+      <div><p class="kicker">Take part</p><a href="/survey">Student survey</a><a href="/survey?kind=institution">Institution survey</a>{% if with_reviews %}<a href="/reviews">Reviews</a>{% endif %}</div>
+    </div>
+    <p class="foot-note">Touchdown prototype · InnoConsult AWP project team · Demo data only: universities, rules and survey answers are examples.</p>
+  </footer>
 </main>
 <script>
   lucide.createIcons();
@@ -75,6 +88,36 @@
     document.dispatchEvent(new Event("themechange"));
   });
   syncIcon();
+  const menu = document.querySelector(".menu-btn"), header = document.querySelector(".header");
+  const openMenu = on => { header.classList.toggle("open", on); menu.setAttribute("aria-expanded", on); };
+  menu.addEventListener("click", () => openMenu(!header.classList.contains("open")));
+  document.addEventListener("click", e => { if (!header.contains(e.target)) openMenu(false); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") openMenu(false); });
+  const seen = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add("seen"); seen.unobserve(e.target); } }), { rootMargin: "0px 0px -8% 0px" });
+  document.querySelectorAll(".reveal").forEach(x => seen.observe(x));
+  const ribbons = document.querySelector(".ribbons svg");
+  addEventListener("scroll", () => { ribbons.style.transform = `translateY(${-Math.min(scrollY * 0.12, innerHeight * 0.9)}px)`; }, { passive: true });
+
+  // Before a form is sent: is the server there? Otherwise the browser would leave the page and what was typed would be lost.
+  document.addEventListener("submit", async e => {
+    const f = e.target, by = e.submitter;
+    if (e.defaultPrevented || f.method !== "post") return;
+    e.preventDefault();
+    if (f.dataset.busy) return;
+    f.dataset.busy = "1"; by?.classList.add("is-busy");
+    let up = false;
+    try { up = (await fetch("/healthz", { cache: "no-store" })).ok; } catch (x) {}
+    f.querySelector(".offline")?.remove();
+    if (up) {
+      if (by?.name) f.insertAdjacentElement("beforeend", Object.assign(document.createElement("input"), { type: "hidden", name: by.name, value: by.value, className: "by" }));
+      if (by?.hasAttribute("formaction")) f.action = by.formAction;
+      HTMLFormElement.prototype.submit.call(f);
+      return;
+    }
+    delete f.dataset.busy; by?.classList.remove("is-busy");
+    f.insertAdjacentHTML("beforeend", '<p class="notice bg-blocked t-blocked offline" role="alert">Touchdown cannot be reached, so nothing was sent. What you typed is still here. Try again in a moment.</p>');
+  });
+  addEventListener("pageshow", () => { document.querySelectorAll("form[data-busy]").forEach(f => delete f.dataset.busy); document.querySelectorAll(".is-busy").forEach(b => b.classList.remove("is-busy")); document.querySelectorAll("input.by").forEach(i => i.remove()); });
 </script>
 {% block scripts %}{% endblock %}
 </body>
