@@ -115,7 +115,7 @@ def usage(conn) -> dict:
         "questions": q["n"],
         "auto": q["auto"],
         "auto_rate": round(q["auto"] / q["n"], 3) if q["n"] else 0.0,
-        "open_tickets": db.scalar(conn, "SELECT COUNT(*) FROM tickets WHERE status = 'open'"),
+        "open_tickets": db.scalar(conn, "SELECT COUNT(*) FROM tickets WHERE status = 'open' AND deleted_at IS NULL"),
         "answered_tickets": db.scalar(conn, "SELECT COUNT(*) FROM tickets WHERE status = 'answered'"),
         "faqs": db.scalar(conn, "SELECT COUNT(*) FROM faqs"),
         "faqs_from_counsellors": db.scalar(conn, "SELECT COUNT(*) FROM faqs WHERE source = 'counsellor'"),

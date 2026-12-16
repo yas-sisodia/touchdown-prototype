@@ -251,7 +251,7 @@ def test_counsellor_resolves_query_and_student_sees_answer(anon):
     r = anon.post(f"/admin/tickets/{t['ticket_id']}", data={"answer": "Pets are not allowed in student halls."},
                   follow_redirects=False)
     assert r.status_code == 303
-    assert "by Counsellor (demo)" in anon.get("/admin").text
+    assert "by Counsellor (demo)" in anon.get("/admin?show=solved").text
     login(anon, *STUDENT)
     page = anon.get("/ask").text
     assert "Pets are not allowed in student halls." in page and "Answered by Counsellor (demo)" in page

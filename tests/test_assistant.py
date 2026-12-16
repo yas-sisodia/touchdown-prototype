@@ -215,3 +215,46 @@ def test_deepseek_client():
     assert ds.ask("json", "x") == {"a": 1} and ds.tokens == 7       # blank text is tried again
     with pytest.raises(deepseek.AiError, match="balance"):
         ds.ask("json", "x")
+
+
+def test_a_vague_question_is_asked_back_once(client, monkeypatch):
+    monkeypatch.setattr(client.ai, "ask", lambda s, u, n=900: {"answerable": False, "ask": "Which semester do you mean?"})
+    n = db.scalar(client.conn, "SELECT COUNT(*) FROM questions")
+    assert ask(client, "contribution deadline semester") == {"clarify": "Which semester do you mean?"}
+    assert db.scalar(client.conn, "SELECT COUNT(*) FROM questions") == n
+    r = client.post("/api/ask", json={"text": "winter", "first": "contribution deadline semester"}).json()
+    assert r["ticket_id"]
+    assert db.scalar(client.conn, "SELECT text FROM questions ORDER BY id DESC") == "contribution deadline semester (winter)"
+
+
+def test_asking_back_must_not_contain_facts(client, monkeypatch):
+    monkeypatch.setattr(client.ai, "ask", lambda s, u, n=900: {"answerable": False, "ask": "Did you know it is 500 €?"})
+    assert ask(client, "contribution deadline semester")["ticket_id"]
+
+
+def test_other_universities_never_mix(client):
+    docs = client.assistant._pool(None)[1]
+    assert not [d for d in docs if "Nordstadt" in d["heading"] + d["text"]] and [d for d in docs if d.get("general")]
+
+
+def test_a_student_may_ask_about_another_university(client):
+    r = client.post("/api/ask", json={"text": Q, "university_id": 1}).json()
+    assert r["not_connected"] and not r["auto_answered"]
+    assert client.post("/api/ask", json={"text": Q, "university_id": 999}).status_code == 400
+
+
+def test_the_state_of_a_university_is_not_invented():
+    source = [{"heading": "Fees in Baden-Württemberg", "path": "x", "text": "Students pay 1,500 euros in Baden-Württemberg."}]
+    quotes = [{"source": 1, "quote": "Students pay 1,500 euros in Baden-Württemberg."}]
+    assert "state" in verify.problem("Nordstadt is not in Baden-Württemberg.", quotes, source)
+    assert verify.problem("Students pay 1,500 euros in Baden-Württemberg.", quotes, source) is None
+
+
+def test_counsellor_finds_texts_without_the_ai(client):
+    client.ai.quote = "no source has this"
+    tid = ask(client, Q)["ticket_id"]
+    client.ai.sent.clear()
+    client.cookies.clear()
+    client.post("/login", data=ADMIN)
+    found = client.get(f"/api/tickets/{tid}/sources").json()["sources"]
+    assert any("199" in s["text"] for s in found) and not client.ai.sent

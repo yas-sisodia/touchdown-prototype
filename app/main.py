@@ -13,7 +13,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
 from . import assistant as ai_addon
-from . import auth, db, faq_engine, insights, journey, reviews, seed, unisync
+from . import auth, db, faq_engine, insights, journey, queries, reviews, seed, unisync
 
 HERE = os.path.dirname(__file__)
 
@@ -141,7 +141,7 @@ def create_app(db_path: str | None = None, firestore=None, uni_sync: bool | None
     def page(request, name, active, status_code=200, **ctx):
         user = current_user(request)
         sample = db.scalar(conn, "SELECT COUNT(*) FROM survey_students WHERE synthetic = 1") > 0
-        open_t = db.scalar(conn, "SELECT COUNT(*) FROM tickets WHERE status = 'open'")
+        open_t = db.scalar(conn, "SELECT COUNT(*) FROM tickets WHERE status = 'open' AND deleted_at IS NULL")
         return tpl.TemplateResponse(request, name, {"active": active, "sample": sample, "user": user,
                                                     "open_tickets": open_t, **ctx}, status_code=status_code)
 
@@ -267,25 +267,31 @@ def create_app(db_path: str | None = None, firestore=None, uni_sync: bool | None
         user = require(request)
         if user["role"] == "student":
             student = user["student_id"]
-        s = db.one(conn, """SELECT s.id, s.name, u.name AS university FROM students s
+        s = db.one(conn, """SELECT s.id, s.name, s.university_id, u.name AS university FROM students s
                             JOIN universities u ON u.id = s.university_id WHERE s.id = ?""", (student,)) if student else None
         suggestions = [f["question"] for f in db.rows(conn, "SELECT question FROM faqs WHERE university_id IS NULL LIMIT 4")]
         mine = []
         if user["role"] == "student" and student:
             mine = db.rows(conn, """SELECT q.id, q.text, q.created_at, q.auto_answered, f.answer AS faq_answer,
-                                           t.status, t.answer, t.answered_at, u.name AS counsellor
+                                           t.status, t.answer, t.answered_at, t.deleted_at, u.name AS counsellor
                                     FROM questions q LEFT JOIN faqs f ON f.id = q.matched_faq_id
                                     LEFT JOIN tickets t ON t.question_id = q.id
                                     LEFT JOIN users u ON u.id = t.answered_by
                                     WHERE q.student_id = ? ORDER BY q.id DESC LIMIT 20""", (student,))
             if website:
                 website.decorate(mine)
-        return page(request, "ask.html", "ask", student=s, suggestions=suggestions, mine=mine)
+        choices = universities()
+        for u in choices:
+            u["connected"] = bool(website and website.index(u["id"])[0])
+        return page(request, "ask.html", "ask", student=s, suggestions=suggestions, mine=mine, unis=choices,
+                    chosen=s["university_id"] if s else next((u["id"] for u in choices if u["connected"]), None))
 
     class Ask(BaseModel):
         text: str
         student_id: int | None = None
         ai: bool = True         # the student may switch the AI off
+        university_id: int | None = None    # another university than the student's own
+        first: str = ""         # the question the AI asked back about; text is then the reply to that
 
     @app.post("/api/ask")
     def api_ask(request: Request, body: Ask):
@@ -295,9 +301,18 @@ def create_app(db_path: str | None = None, firestore=None, uni_sync: bool | None
         text = body.text.strip()
         if not text:
             raise HTTPException(400, "Empty question")
-        if assistant and (hello := assistant.greeting(text)):
+        if assistant and not body.first and (hello := assistant.greeting(text)):
             return {"greeting": hello}
-        return faq_engine.ask(conn, text[:500], body.student_id, assistant if assistant and body.ai else website)
+        if body.university_id is not None and not db.one(conn, "SELECT id FROM universities WHERE id = ?", (body.university_id,)):
+            raise HTTPException(400, "Unknown university")
+        first = body.first.strip()[:400]
+        r = faq_engine.ask(conn, f"{first} ({text[:300]})" if first else text[:500], body.student_id,
+                           assistant if assistant and body.ai else website, body.university_id, may_ask=not first)
+        if website and "clarify" not in r:
+            uid = body.university_id or (db.scalar(conn, "SELECT university_id FROM students WHERE id = ?", (body.student_id,))
+                                         if body.student_id else None)
+            r["not_connected"] = bool(uid) and website.index(uid)[0] is None
+        return r
 
     # ---------- surveys ----------
     @app.get("/survey", response_class=HTMLResponse)
@@ -339,44 +354,7 @@ def create_app(db_path: str | None = None, firestore=None, uni_sync: bool | None
         return insights.all_insights(conn)
 
     # ---------- counsellor dashboard ----------
-    @app.get("/admin", response_class=HTMLResponse)
-    def admin(request: Request):
-        require(request, *auth.STAFF)
-        tickets = db.rows(conn, """SELECT t.*, q.text, q.score, q.created_at AS asked_at, s.name AS student,
-                                          u.name AS university, us.name AS answered_by_name
-                                   FROM tickets t JOIN questions q ON q.id = t.question_id
-                                   LEFT JOIN users us ON us.id = t.answered_by
-                                   LEFT JOIN students s ON s.id = q.student_id
-                                   LEFT JOIN universities u ON u.id = s.university_id
-                                   ORDER BY t.status = 'answered', t.id DESC""")
-        recent = db.rows(conn, """SELECT q.*, f.question AS matched FROM questions q
-                                  LEFT JOIN faqs f ON f.id = q.matched_faq_id ORDER BY q.id DESC LIMIT 10""")
-        if website:
-            website.decorate(recent)
-        students = db.rows(conn, """SELECT s.id, s.name, s.term, u.name AS university,
-                                      SUM(t.done) AS done, COUNT(t.id) AS total,
-                                      SUM(CASE WHEN t.done = 0 AND t.due_date < date('now') THEN 1 ELSE 0 END) AS overdue
-                                    FROM students s JOIN universities u ON u.id = s.university_id
-                                    LEFT JOIN student_tasks t ON t.student_id = s.id
-                                    GROUP BY s.id ORDER BY s.id DESC""")
-        return page(request, "admin.html", "admin", stats=insights.usage(conn), tickets=tickets,
-                    recent=recent, students=students, universities=universities())
-
-    @app.post("/admin/tickets/{tid}")
-    def answer_ticket(request: Request, tid: int, answer: str = Form(...), add_to_faq: str | None = Form(None),
-                      tags: str = Form(""), university_id: str = Form("")):
-        user = require(request, *auth.STAFF)
-        t = db.one(conn, "SELECT t.*, q.text FROM tickets t JOIN questions q ON q.id = t.question_id WHERE t.id = ?",
-                   (tid,))
-        if t is None:
-            raise HTTPException(404)
-        with db.tx(conn):
-            conn.execute("UPDATE tickets SET status = 'answered', answer = ?, answered_at = datetime('now'),"
-                         " answered_by = ? WHERE id = ?", (answer.strip(), user["id"], tid))
-            if add_to_faq:
-                conn.execute("INSERT INTO faqs (university_id, question, answer, tags, source) VALUES (?,?,?,?, 'counsellor')",
-                             (int(university_id) if university_id else None, t["text"], answer.strip(), tags))
-        return RedirectResponse("/admin#tickets", status_code=303)
+    queries.routes(app, conn, page, require, website, assistant)
 
     @app.get("/admin/data", response_class=HTMLResponse)
     def admin_data(request: Request):
@@ -387,7 +365,7 @@ def create_app(db_path: str | None = None, firestore=None, uni_sync: bool | None
                                  LEFT JOIN universities u ON u.id = r.university_id
                                  ORDER BY r.university_id IS NOT NULL, u.name, r.days_before_start DESC""")
         return page(request, "data.html", "data", faqs=faqs, rules=rules, universities=universities(),
-                    tables=EXPORTS)
+                    tables=EXPORTS, usable=faq_engine.usable)
 
     @app.post("/admin/faqs")
     def add_faq(request: Request, question: str = Form(...), answer: str = Form(...), tags: str = Form(""), university_id: str = Form("")):

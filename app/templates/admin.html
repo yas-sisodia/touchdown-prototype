@@ -14,27 +14,58 @@
 </div>
 
 <section class="card" id="tickets" style="margin-top:16px">
-  <div class="card-head"><h2 class="card-title">Escalated questions</h2>
-    <span class="xs muted">Tick "Add to FAQ" so the assistant answers it next time</span></div>
+  {% if message %}<p class="notice bg-ok t-ok" role="status" style="margin-bottom:16px"><i data-lucide="circle-check"></i><span>{{ message }}</span></p>{% endif %}
+  <div class="row between" style="margin-bottom:16px">
+    <nav class="tabs" aria-label="Questions">{% for key, name, n in tabs %}
+      <a href="/admin?show={{ key }}{% if q %}&q={{ q | urlencode }}{% endif %}#tickets" {% if key == show %}aria-current="page"{% endif %}>{{ name }} <span>{{ n }}</span></a>{% endfor %}</nav>
+    <form method="get" action="/admin#tickets" class="row search"><input type="hidden" name="show" value="{{ show }}">
+      <label for="find" class="sr-only">Search questions</label><input id="find" name="q" type="search" value="{{ q }}" placeholder="Search question, student, university">
+      <button class="btn btn-ghost btn-sm" type="submit"><i data-lucide="search"></i>Search</button></form>
+  </div>
+  <form method="post" action="/admin/queries" id="many" class="row between many">
+    <input type="hidden" name="show" value="{{ show }}"><input type="hidden" name="q" value="{{ q }}">
+    {% if tickets %}<label class="check"><input type="checkbox" id="all">Select all</label>
+    <span class="row">{% if show == "bin" %}
+      <button class="btn btn-ghost btn-sm picked" name="action" value="restore"><i data-lucide="undo-2"></i>Restore selected</button>
+      <button class="btn btn-ghost btn-sm picked" name="action" value="purge" data-sure="Delete the selected questions forever? The students will no longer see them or their answers."><i data-lucide="trash-2"></i>Delete forever</button>
+    {% else %}
+      <button class="btn btn-ghost btn-sm picked" name="action" value="delete"><i data-lucide="trash-2"></i>Delete selected</button>
+      {% if show == "solved" and not q %}<button class="btn btn-ghost btn-sm" name="action" value="all-solved" data-sure="Move all solved questions to the bin? Students keep their answers."><i data-lucide="check-check"></i>Delete all solved</button>{% endif %}
+    {% endif %}</span>{% endif %}
+  </form>
   <ul class="list">
   {% for t in tickets %}
     <li>
-      <span class="icon-tile {{ 't-ok bg-ok' if t.status == 'answered' else 't-approval bg-approval' }}"><i data-lucide="{{ 'circle-check' if t.status == 'answered' else 'hourglass' }}"></i></span>
+      <input type="checkbox" class="pick" form="many" name="ids" value="{{ t.id }}" aria-label="Select question {{ t.id }}">
       <div class="grow stack-sm">
         <div class="row between"><strong>"{{ t.text }}"</strong>
-          {{ badge("ok", "Answered") if t.status == "answered" else badge("approval", "Waiting") }}</div>
-        <p class="xs muted">#{{ t.id }} · {{ t.student or "Anonymous visitor" }}{% if t.university %} · {{ t.university }}{% endif %} · best FAQ match {{ t.score }} · {{ t.asked_at }}</p>
+          <span class="row">{% if t.status == "answered" %}{{ badge("ok", "Solved") }}{% elif t.days >= 3 and not t.deleted_at %}{{ badge("blocked", "Waiting " ~ t.days ~ " days") }}{% else %}{{ badge("approval", "Waiting") }}{% endif %}
+          {% if show == "bin" %}<button class="icon-btn" form="many" name="action" value="restore:{{ t.id }}" aria-label="Restore this question" title="Restore"><i data-lucide="undo-2"></i></button>
+            <button class="icon-btn" form="many" name="action" value="purge:{{ t.id }}" aria-label="Delete this question forever" title="Delete forever" data-sure="Delete this question forever? The student will no longer see it or its answer."><i data-lucide="trash-2"></i></button>
+          {% else %}<button class="icon-btn" form="many" name="action" value="delete:{{ t.id }}" aria-label="Delete this question" title="Delete"><i data-lucide="trash-2"></i></button>{% endif %}</span></div>
+        <p class="xs muted">No. {{ t.id }} · {{ t.student or "Asked by staff, no student is waiting" }}{% if t.university %} · {{ t.university }}{% endif %} · asked {{ t.asked_at[:16] }}</p>
         {% if t.status == "answered" %}
-          <p class="small">{{ t.answer }}</p>
-          <p class="xs muted">answered {{ t.answered_at }}{% if t.answered_by_name %} by {{ t.answered_by_name }}{% endif %}</p>
-        {% else %}
+          <p class="small web-text">{{ t.answer }}</p>
+          <p class="xs muted">answered {{ t.answered_at[:16] }}{% if t.answered_by_name %} by {{ t.answered_by_name }}{% endif %}</p>
+        {% endif %}
+        {% if show == "solved" %}
+          <details class="small"><summary>Change the answer</summary>
+            <form method="post" action="/admin/tickets/{{ t.id }}" class="stack-sm" style="margin-top:8px">
+              <input type="hidden" name="show" value="solved"><input type="hidden" name="q" value="{{ q }}">
+              <label for="a{{ t.id }}" class="sr-only">New answer</label><textarea id="a{{ t.id }}" name="answer" required>{{ t.answer }}</textarea>
+              <div class="row"><button class="btn btn-primary btn-sm" type="submit"><i data-lucide="save"></i>Save the new answer</button>
+                <button class="btn btn-ghost btn-sm" type="submit" formnovalidate formaction="/admin/tickets/{{ t.id }}/reopen"><i data-lucide="rotate-ccw"></i>Open again</button></div>
+            </form></details>
+        {% elif show == "open" %}
           <form method="post" action="/admin/tickets/{{ t.id }}" class="stack-sm">
+            <input type="hidden" name="show" value="open"><input type="hidden" name="q" value="{{ q }}">
             <label for="a{{ t.id }}" class="sr-only">Answer</label>
-            <textarea id="a{{ t.id }}" name="answer" required placeholder="Write the answer the student will receive"></textarea>
+            <textarea id="a{{ t.id }}" name="answer" required placeholder="Write the answer the student will receive">{{ t.answer or "" }}</textarea>
+            {% if can_search %}<div><button class="btn btn-ghost btn-sm sources" type="button" data-id="{{ t.id }}"><i data-lucide="book-open"></i>Find texts that could help</button></div>{% endif %}
             <div class="row">
               <label class="check"><input type="checkbox" name="add_to_faq" checked> Add to FAQ</label>
-              <input name="tags" placeholder="Keywords, e.g. visa parents tourist" style="max-width:280px">
-              <select name="university_id" style="max-width:260px">
+              <input name="tags" aria-label="Keywords" placeholder="Keywords, e.g. visa parents tourist" style="max-width:280px">
+              <select name="university_id" aria-label="Applies to" style="max-width:260px">
                 <option value="">For all universities</option>
                 {% for u in universities %}<option value="{{ u.id }}">Only {{ u.name }}</option>{% endfor %}
               </select>
@@ -45,9 +76,11 @@
       </div>
     </li>
   {% else %}
-    <li class="muted">No escalated questions.</li>
+    <li class="muted">{% if q %}Nothing found for "{{ q }}" here.{% elif show == "open" %}No question is waiting. Well done!{% elif show == "bin" %}The bin is empty.{% else %}No solved questions yet.{% endif %}</li>
   {% endfor %}
   </ul>
+  {% if show == "solved" %}<p class="xs muted" style="margin-top:12px">Deleting a solved question only clears this list. The student keeps the answer, and so does the FAQ.</p>
+  {% elif show == "open" %}<p class="xs muted" style="margin-top:12px">If you delete an open question, the student sees "Closed without an answer".</p>{% endif %}
 </section>
 
 <div class="grid g2" style="margin-top:16px">
@@ -64,8 +97,30 @@
     <ul class="list">{% for q in recent %}
       <li><i data-lucide="{{ 'circle-check' if q.auto_answered else 'hourglass' }}" class="{{ 't-ok' if q.auto_answered else 't-approval' }}"></i>
         <div class="grow"><p class="small">{{ q.text }}</p>
-          <p class="xs muted">{% if q.auto_answered %}answered {% if q.website %}from the website of {{ q.website.university }}{% else %}with "{{ q.matched }}"{% endif %}{% else %}escalated{% endif %} · score {{ q.score }}</p></div></li>
+          <p class="xs muted">{% if q.auto_answered %}answered {% if q.website %}{% if q.website.checked %}from the website of {{ q.website.university }}{% else %}from official pages and the FAQ{% endif %}{% else %}with "{{ q.matched }}"{% endif %}{% else %}escalated{% endif %} · score {{ q.score }}</p></div></li>
     {% endfor %}</ul>
   </section>
 </div>
+{% endblock %}
+{% block scripts %}
+<script>
+  const picks = [...document.querySelectorAll(".pick")], all = document.getElementById("all");
+  function count() {
+    const n = picks.filter(p => p.checked).length;
+    document.querySelectorAll(".picked").forEach(b => b.disabled = !n);
+    if (all) { all.checked = n > 0 && n === picks.length; all.indeterminate = n > 0 && n < picks.length; }
+  }
+  all?.addEventListener("change", () => { picks.forEach(p => p.checked = all.checked); count(); });
+  picks.forEach(p => p.addEventListener("change", count)); addEventListener("pageshow", count); count();
+  document.addEventListener("click", e => { const b = e.target.closest("[data-sure]"); if (b && !confirm(b.dataset.sure)) e.preventDefault(); });
+  document.querySelectorAll(".sources").forEach(b => b.addEventListener("click", async () => {
+    b.disabled = true;
+    const esc = s => s.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+    const found = await fetch(`/api/tickets/${b.dataset.id}/sources`).then(r => r.ok ? r.json() : null).catch(() => null);
+    if (!found) { b.disabled = false; b.insertAdjacentHTML("afterend", ' <span class="xs t-blocked">That did not work. Try again.</span>'); return; }
+    b.parentElement.innerHTML = found.sources.length ? `<p class="xs muted">Closest texts. Check that they really fit the question.</p>` + found.sources.map(s =>
+      `<details class="small source"><summary>${esc(s.heading)}</summary><p class="xs muted">${esc(s.path)}</p><p class="web-text">${esc(s.text)}</p>${s.url ? `<a class="xs" href="${esc(s.url)}" target="_blank" rel="noopener">Open the page</a>` : ""}</details>`).join("")
+      : '<p class="small muted">No text is close to this question.</p>';
+  }));
+</script>
 {% endblock %}

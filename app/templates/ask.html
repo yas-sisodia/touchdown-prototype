@@ -10,6 +10,10 @@
 <div class="grid g21">
   <section class="card">
     <div class="card-head"><h2 class="card-title">Touchdown assistant</h2></div>
+    <div class="about"><label for="uni">Answers about</label>
+      <select id="uni">{% for u in unis %}<option value="{{ u.id }}" data-on="{{ 1 if u.connected }}" {% if u.id == chosen %}selected{% endif %}>{{ u.name }}</option>{% endfor %}
+        {% if user.role != "student" %}<option value="" {% if not chosen %}selected{% endif %}>Germany in general</option>{% endif %}</select></div>
+    {% if uni_sync %}<p class="notice bg-approval t-approval" id="off" hidden><i data-lucide="info"></i><span>The website of this university is not connected yet, so only general questions can be answered here. The rest goes to a counsellor.</span></p>{% endif %}
     <div class="chat" id="chat" aria-live="polite">
       <div class="msg bot">Hi! Ask me anything about your pre-arrival steps: APS, blocked account, visa, insurance, housing or registration.</div>
     </div>
@@ -18,12 +22,13 @@
       <input id="q" autocomplete="off" placeholder="e.g. How long does the visa take?" required>
       <button class="btn btn-primary" type="submit"><i data-lucide="send"></i>Ask</button>
     </form>
+    <p class="xs muted" id="reply-to" style="margin-top:8px" hidden></p>
   </section>
   <aside class="card stack">
     <div class="card-head" style="margin:0"><h2 class="card-title">Popular questions</h2></div>
     <div class="suggest">{% for s in suggestions %}<button type="button">{{ s }}</button>{% endfor %}</div>
     <div class="notice bg-frozen t-frozen"><i data-lucide="info"></i>
-      {% if use_ai %}<span>An AI (DeepSeek) writes answers from your university's website and our checked FAQ only. Each one is checked against the source; if anything is unclear, a counsellor answers. AI can still be wrong, so open the source before you pay or miss a date.</span></div>
+      {% if use_ai %}<span>An AI (DeepSeek) writes answers only from your university's website, official pages about studying in Germany and our checked FAQ. Each one is checked against the source; if anything is unclear, a counsellor answers. AI can still be wrong, so open the source before you pay or miss a date.</span></div>
     <div class="small"><label class="check"><input type="checkbox" id="ai" checked>Use AI for my questions</label>
       <p class="xs muted">Your question is sent to DeepSeek, a company in China, without your name, email or phone number. Please leave out personal details. Without AI you get matching FAQ and website texts instead.</p></div>
       {% else %}<span>No AI model is used: answers come from a checked FAQ base{% if uni_sync %} and from your university's own website{% endif %}, so nothing is made up. Unmatched questions go to a counsellor.</span></div>{% endif %}
@@ -43,13 +48,14 @@
         <div class="row between"><strong>"{{ q.text }}"</strong>
           {% if q.auto_answered and q.website %}<span class="badge t-ok bg-ok"><i data-lucide="{{ "sparkles" if q.website.ai else "globe" }}"></i>{{ "AI answer with source" if q.website.ai else "From the university website" }}</span>
           {% elif q.auto_answered %}<span class="badge t-ok bg-ok"><i data-lucide="bot"></i>Answered from FAQ</span>
+          {% elif q.deleted_at and not answered %}<span class="badge t-neutral bg-neutral"><i data-lucide="circle-x"></i>Closed without an answer</span>
           {% elif q.status == "answered" %}<span class="badge t-ok bg-ok"><i data-lucide="headset"></i>Answered by {{ q.counsellor or "a counsellor" }}</span>
           {% else %}<span class="badge t-approval bg-approval"><i data-lucide="hourglass"></i>Waiting for a counsellor</span>{% endif %}</div>
         {% if q.auto_answered and q.website %}{{ website_answer(q.website) }}
           <p><button class="btn btn-ghost btn-sm escalate" type="button" data-id="{{ q.id }}"><i data-lucide="headset"></i>Not helpful? Ask a counsellor</button></p>
         {% elif q.auto_answered %}<p class="small">{{ q.faq_answer }}</p>
         {% elif q.status == "answered" %}<p class="small">{{ q.answer }}</p>{% endif %}
-        <p class="xs muted">asked {{ q.created_at }}{% if q.answered_at %} · answered {{ q.answered_at }}{% endif %}</p>
+        <p class="xs muted">asked {{ q.created_at }}{% if q.answered_at and q.status == "answered" %} · answered {{ q.answered_at }}{% endif %}</p>
       </div>
     </li>
   {% else %}
@@ -73,15 +79,28 @@
     aiBox.addEventListener("change", () => { try { localStorage.setItem("touchdown-ai", aiBox.checked ? "on" : "off"); } catch (e) {} });
   }
   const esc = s => s.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const uni = document.getElementById("uni"), off = document.getElementById("off"), replyTo = document.getElementById("reply-to");
+  const showOff = () => { if (off) off.hidden = !uni.value || !!uni.selectedOptions[0].dataset.on; };
+  uni.addEventListener("change", () => { showOff(); startOver(); }); showOff();
+  let first = "";      // the question the assistant asked back about
+  function startOver() { first = ""; replyTo.hidden = true; input.placeholder = "e.g. How long does the visa take?"; }
   async function ask(text) {
+    const asked = first; startOver();
     bubble("me", esc(text));
     const wait = bubble("bot typing", "Looking it up…");
     const res = await fetch("/api/ask", { method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({ text, student_id: studentId, ai: !aiBox || aiBox.checked }) }).catch(() => ({ ok: false, json: async () => ({}) }));
+      body: JSON.stringify({ text, student_id: studentId, ai: !aiBox || aiBox.checked, first: asked, university_id: uni.value ? Number(uni.value) : null }) }).catch(() => ({ ok: false, json: async () => ({}) }));
     const r = await res.json().catch(() => ({}));
     wait.remove();
     if (!res.ok) { bubble("bot", "Something went wrong. Please try again in a moment."); return; }
     if (r.greeting) { bubble("bot", esc(r.greeting)); return; }
+    if (r.clarify) {
+      bubble("bot", `${esc(r.clarify)}<div class="meta"><span class="badge t-frozen bg-frozen"><i data-lucide="message-circle-question"></i>One more detail, please</span></div>`);
+      first = text; input.placeholder = "Your reply"; input.focus();
+      replyTo.innerHTML = `Replying about "${esc(text)}". <button type="button" class="link">Ask something else instead</button>`;
+      replyTo.hidden = false; replyTo.querySelector("button").onclick = () => { startOver(); input.focus(); };
+      return;
+    }
     if (r.website && r.website.ai) {
       const w = r.website;
       const b = bubble("bot", `<div class="web-text">${esc(w.answer)}</div>` +
@@ -89,7 +108,7 @@
         (w.passed ? `<p class="xs t-approval">The dates in this answer are over. Ask a counsellor about the next ones.</p>` : "") +
         `<details class="small" style="margin-top:8px"><summary>Exact words it is based on</summary>` +
         w.sections.map(s => `<div class="web-part" style="margin-top:8px"><div class="xs muted">${esc(s.path)}</div><strong>${esc(s.heading)}</strong><p class="web-text quote">${esc(s.text)}</p></div>`).join("") + `</details>` +
-        [...new Map(w.sections.filter(s => s.url).map(s => [s.url, s])).values()].map(s => `<div><a class="xs" href="${esc(s.url)}" target="_blank" rel="noopener">Source: ${esc(s.path.split(" › ")[0] || s.heading)}</a></div>`).join("") +
+        [...new Map(w.sections.filter(s => s.url).map(s => [s.url, s])).values()].map(s => `<div><a class="xs" href="${esc(s.url)}" target="_blank" rel="noopener">Source: ${esc(s.general ? s.heading : s.path.split(" › ")[0] || s.heading)}</a></div>`).join("") +
         `<div class="meta"><span class="badge t-ok bg-ok"><i data-lucide="sparkles"></i>AI answer with source</span>
         ${w.checked ? `<span class="xs muted">website read ${esc(w.checked)}</span>` : ""}
         <button class="btn btn-ghost btn-sm escalate" type="button" data-id="${r.question_id}"><i data-lucide="headset"></i>Not helpful? Ask a counsellor</button></div>`);
@@ -109,9 +128,8 @@
       bubble("bot", `${esc(r.answer)}<div class="meta"><span class="badge t-ok bg-ok"><i data-lucide="circle-check"></i>Answered from FAQ</span>
         <span class="xs muted">matched "${esc(r.matched_question)}" · score ${r.score}</span></div>`);
     } else {
-      bubble("bot", `I'm not sure enough to answer that, so I've passed it to a counsellor (ticket #${r.ticket_id}). Their answer will appear under "Questions I asked".
-        <div class="meta"><span class="badge t-approval bg-approval"><i data-lucide="hourglass"></i>Sent to a counsellor</span>
-        <span class="xs muted">best match score ${r.score}</span></div>`);
+      bubble("bot", `I could not find a reliable answer${r.not_connected ? ", because the website of this university is not connected yet" : ""}. I've passed your question to a counsellor (no. ${r.ticket_id}). ${studentId ? `The answer will appear under "Questions I asked".` : ""}
+        <div class="meta"><span class="badge t-approval bg-approval"><i data-lucide="hourglass"></i>Sent to a counsellor</span></div>`);
     }
   }
   document.addEventListener("click", async e => {
@@ -124,6 +142,6 @@
     lucide.createIcons();
   });
   form.addEventListener("submit", e => { e.preventDefault(); const t = input.value.trim(); if (t) { input.value = ""; ask(t); } });
-  document.querySelectorAll(".suggest button").forEach(b => b.addEventListener("click", () => ask(b.textContent)));
+  document.querySelectorAll(".suggest button").forEach(b => b.addEventListener("click", () => { startOver(); ask(b.textContent); }));
 </script>
 {% endblock %}

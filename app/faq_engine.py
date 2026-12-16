@@ -84,15 +84,26 @@ class FaqIndex:
         return scored[:k]
 
 
+def real_answer(text: str) -> bool:
+    """False for "dfd" or "ok": too short to help the next student who asks."""
+    return len(re.findall(r"\w+", text)) >= 3
+
+
+def usable(faq: dict) -> bool:
+    return faq["source"] != "counsellor" or real_answer(faq["answer"])
+
+
 def load_index(conn) -> FaqIndex:
-    return FaqIndex(db.rows(conn, "SELECT * FROM faqs"))
+    return FaqIndex([f for f in db.rows(conn, "SELECT * FROM faqs") if usable(f)])
 
 
-def ask(conn, text: str, student_id: int | None = None, website=None) -> dict:
+def ask(conn, text: str, student_id: int | None = None, website=None, university_id: int | None = None, may_ask: bool = False) -> dict:
     """Answer a question or escalate it. Always logs the question.
-    website: the optional unisync.Service (answers from the university's website) or assistant.Assistant (with AI)."""
-    uni = None
-    if student_id:
+    website: the optional unisync.Service (answers from the university's website) or assistant.Assistant (with AI).
+    university_id: which university the question is about, when it is not the student's own.
+    may_ask: the AI may ask for one missing detail ({"clarify": question}); nothing is stored then."""
+    uni = university_id
+    if student_id and uni is None:
         uni = db.scalar(conn, "SELECT university_id FROM students WHERE id = ?", (student_id,))
     index = load_index(conn)
     hits = index.search(text, uni)
@@ -100,15 +111,17 @@ def ask(conn, text: str, student_id: int | None = None, website=None) -> dict:
     cover = index.coverage(text, best_i) if best is not None else 0.0
     # both checks: similar enough overall AND the entry covers most of what was asked
     auto = best is not None and best_score >= THRESHOLD and cover >= MIN_COVERAGE
-    site = website.answer(text, uni, best if auto else None, student_id) if website else None
+    site = website.answer(text, uni, best if auto else None, student_id, may_ask) if website else None
+    if site and site.get("clarify"):
+        return {"clarify": site["clarify"]}
     if site and site.get("escalate"):
         site, auto = None, False
     if site:
         auto, best, best_score, cover = True, None, site["score"], site["score"]
     with db.tx(conn):
         cur = conn.execute(
-            "INSERT INTO questions (student_id, text, matched_faq_id, score, auto_answered) VALUES (?,?,?,?,?)",
-            (student_id, text, best["id"] if best else None, round(best_score, 4), int(auto)))
+            "INSERT INTO questions (student_id, university_id, text, matched_faq_id, score, auto_answered) VALUES (?,?,?,?,?,?)",
+            (student_id, uni, text, best["id"] if best else None, round(best_score, 4), int(auto)))
         qid = cur.lastrowid
         ticket_id = None
         if site:

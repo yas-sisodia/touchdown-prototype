@@ -68,6 +68,10 @@ def problem(answer: str, quotes: list[dict], sources: list[dict], question: str 
                 "the student asked.")
     if re.search(r"\b(not|n't) (apply to you|need|required|necessary|have to)\b|\bno need\b|\bnot for (the|your)\b", answer, re.I) and not NOT_NEEDED.search(basis):
         return "It says that something is not needed or does not apply, but the quoted sources do not say that."
+    place = re.search(r"\b(is|are|lies) (not )?(located |situated )?in (Baden|Bavaria|Berlin|Brandenburg|Bremen|Hamburg|Hesse|Lower Saxony"
+                      r"|Mecklenburg|North Rhine|Rhineland|Saarland|Saxony|Schleswig|Thuringia)", answer)
+    if place and plain(place[0]) not in plain(basis):
+        return "It says in which state a university is or is not, but the quoted sources do not say that."
     known = contacts(basis.replace("[at]", "@"))
     extra = {c for c in contacts(answer.replace("[at]", "@")) if c not in known}
     if extra:

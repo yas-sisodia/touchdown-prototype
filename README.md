@@ -22,7 +22,7 @@ same questions by email again and again.
 |---|---|---|
 | **Personal timeline** | Student picks university and semester; every step gets a due date calculated from that university's semester start. University-specific rules replace the general ones. Steps can be ticked off. | `/journey` |
 | **FAQ assistant** | Answers routine questions from a curated FAQ base (TF-IDF matching; an AI assistant is optional, see below). If the match is weak, or the FAQ covers less than half of what was asked, the question goes to a counsellor instead of guessing. University-specific answers are only shown to that university's students. | `/ask` |
-| **Counsellor dashboard** | Escalated questions, students with overdue steps, latest questions. A counsellor's answer can be saved as a new FAQ entry with one tick, so the assistant answers it next time. | `/admin` |
+| **Counsellor dashboard** | Escalated questions, students with overdue steps, latest questions. A counsellor's answer can be saved as a new FAQ entry with one tick, so the assistant answers it next time (answers under three words are not used). Questions are sorted into open, solved and bin, can be searched, corrected, reopened and deleted one by one or together. Deleting a solved question keeps the student's answer. | `/admin` |
 | **Surveys** | Student survey and institution (consultancy / university) survey. Answers are stored and the insights update immediately. | `/survey` |
 | **Insights** | Demand validation with 95% confidence intervals, pain points, current channels, willingness to pay, and a **B2B pricing proposal** per institution size with estimated hours saved and value. | `/insights` |
 | **Data** | Edit universities, pre-arrival rules and FAQ answers; download every table as CSV for Excel or Python. | `/admin/data` |
@@ -119,7 +119,8 @@ How an answer is made:
    The app itself works out which dates are over.
 4. **Check by a second AI call**: is everything supported, does it fit this student, is an important condition missing?
 
-A refused answer may be corrected once. After that, or if the sources do not answer the question, a counsellor gets it. If
+A vague question is asked back once before anything goes to a counsellor. General facts about Germany come from official pages listed in
+`app/assistant/guide.py`; check them once a year. A refused answer may be corrected once. After that, or if the sources do not answer the question, a counsellor gets it. If
 DeepSeek is down or has no balance, the app answers as it does without AI, and admins see the reason under **Websites**.
 Admins can test questions there too. Limits: 40 AI answers per student and day, 600 in total (`agent.py`).
 

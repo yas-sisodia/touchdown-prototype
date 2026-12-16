@@ -147,9 +147,12 @@ def connect(path: str | None = None) -> sqlite3.Connection:
 
 def init(conn: sqlite3.Connection) -> None:
     conn.executescript(SCHEMA)
-    # databases created before log-in existed: record which counsellor answered a ticket
-    if "answered_by" not in {r[1] for r in conn.execute("PRAGMA table_info(tickets)")}:
-        conn.execute("ALTER TABLE tickets ADD COLUMN answered_by INTEGER REFERENCES users(id) ON DELETE SET NULL")
+    # columns that older databases do not have yet
+    for table, column, kind in (("tickets", "answered_by", "INTEGER REFERENCES users(id) ON DELETE SET NULL"),
+                                ("tickets", "deleted_at", "TEXT"),          # in the counsellors' bin since then
+                                ("questions", "university_id", "INTEGER REFERENCES universities(id) ON DELETE SET NULL")):
+        if column not in {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
     conn.commit()
 
 

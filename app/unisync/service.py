@@ -297,7 +297,8 @@ class Service:
         a, b = set(faq_engine.tokens(text)), set(faq_engine.tokens(faq["question"]))
         return len(a & b) >= 0.75 * len(a | b)
 
-    def answer(self, text: str, university_id: int | None, faq: dict | None, student_id: int | None = None) -> dict | None:
+    def answer(self, text: str, university_id: int | None, faq: dict | None, student_id: int | None = None,
+               may_ask: bool = False) -> dict | None:
         """Called by faq_engine.ask. faq is the entry it would answer with; None is returned when that one is better."""
         if self.faq_is_better(text, faq):
             return None

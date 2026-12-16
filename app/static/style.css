@@ -364,3 +364,21 @@ legend { font-size: 13px; font-weight: 500; margin-bottom: 6px; padding: 0; }
 /* ---------- AI answers ---------- */
 .typing { color: var(--fg-muted); }
 .quote { border-left: 3px solid var(--brand-text); padding-left: 10px; }
+
+/* ---------- student questions: tabs, bulk actions; the assistant's university choice ---------- */
+.tabs { display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: var(--surface-2); }
+.tabs a { padding: 7px 16px; border-radius: 999px; font-size: 14px; font-weight: 550; text-decoration: none; color: var(--fg); white-space: nowrap; }
+.tabs a:hover { background: var(--brand-soft); }
+.tabs a[aria-current="page"] { background: var(--brand-strong); color: var(--on-brand); }
+.tabs a span { margin-left: 4px; font-size: 12px; opacity: 0.8; }
+.search { flex-wrap: nowrap; } .search input { padding: 7px 14px; min-width: 0; width: 280px; }
+.many { min-height: 34px; } .many:empty { display: none; }
+.many .check { margin: 0; }
+.pick { width: 18px; height: 18px; margin-top: 4px; flex: none; accent-color: var(--brand); }
+.btn:disabled { opacity: 0.45; cursor: default; }
+.source + .source { margin-top: 6px; }
+.about { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.about label { margin: 0; white-space: nowrap; } .about select { padding: 7px 12px; min-width: 0; }
+#off { margin-bottom: 12px; } [hidden] { display: none !important; }
+.link { font: inherit; padding: 0; border: 0; background: none; color: var(--brand-text); text-decoration: underline; cursor: pointer; }
+@media (max-width: 560px) { .search { width: 100%; } .search input { flex: 1; } .tabs { width: 100%; justify-content: space-between; } .tabs a { padding: 7px 12px; } }
