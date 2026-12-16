@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% from "_website_answer.html" import website_answer %}
+{% block title %}{{ site.name }}{% endblock %}
+{% block content %}
+<div class="page-head row between">
+  <div><h1>{{ site.name }}</h1><p><a href="{{ site.url }}" target="_blank" rel="noopener">{{ site.url }}</a> · {{ site.pages }} pages in use</p></div>
+  <a class="btn btn-ghost" href="/admin/websites"><i data-lucide="arrow-left"></i>All websites</a>
+</div>
+<section class="card">
+  <div class="card-head"><h2 class="card-title">Try a question</h2><span class="xs muted">Only looks at the website. Nothing is saved.</span></div>
+  <form method="get" class="row" style="flex-wrap:nowrap">
+    <label for="q" class="sr-only">Question</label>
+    <input id="q" name="q" value="{{ q }}" maxlength="500" placeholder="e.g. When is the application deadline?" required>
+    <button class="btn btn-primary" type="submit"><i data-lucide="search"></i>Try</button>
+  </form>
+  {% if q %}<div style="margin-top:16px">
+    {% if found %}{{ website_answer(found) }}
+    {% else %}<div class="notice bg-approval t-approval"><i data-lucide="hourglass"></i><span>The website has no clear answer{% if site.paused %} (it is paused){% endif %}. The student gets a general FAQ answer if one fits, otherwise a counsellor answers.</span></div>{% endif %}
+  </div>{% endif %}
+</section>
+<section class="card" style="margin-top:16px">
+  <div class="card-head"><h2 class="card-title">What was read</h2><span class="xs muted">Open a page to see the text that answers are taken from</span></div>
+  <ul class="list">{% for p in pages %}
+    <li><details class="grow"><summary>{{ p.title }} <span class="xs muted">· {{ p.sections | length }} sections · changed {{ p.changed_at[:10] }}</span></summary>
+      <p class="xs" style="margin-top:8px"><a href="{{ p.url }}" target="_blank" rel="noopener">{{ p.url }}</a></p>
+      {% for s in p.sections %}<div class="web-part" style="margin-top:12px"><strong class="small">{{ s.heading }}</strong><p class="small web-text">{{ s.text }}</p></div>{% endfor %}
+    </details></li>
+  {% else %}<li class="muted">Nothing yet. The website has not been read.</li>{% endfor %}</ul>
+</section>
+{% endblock %}

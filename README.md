@@ -3,7 +3,8 @@
 A working prototype for **Touchdown**: pre-arrival guidance for international students, from offer letter to arrival.
 Built by the InnoConsult AWP project team as part of the Touchdown consulting project.
 
-> **Demo data only.** The universities are fictional, the pre-arrival rules are examples of the usual India → Germany
+> **Demo data only.** The universities are fictional (except HS Aalen, whose public website is read as an example; there is
+> no affiliation), the pre-arrival rules are examples of the usual India → Germany
 > steps, and the survey answers are synthetic (flagged `synthetic = 1` in the database and labelled "Sample data" in
 > the app). Check every rule with the partner university and replace the survey data with real answers before drawing
 > conclusions.
@@ -79,6 +80,28 @@ Render shows the public address. Every later push to GitHub updates the site. Go
   version when it restarts. Each start reads every row, and the free quota is limited per day, so this suits a demo,
   not thousands of students.
 
+## University websites (optional, `app/unisync/`)
+
+With `TOUCHDOWN_UNI_SYNC=1` Touchdown reads the public website of each connected university once every 24 hours and
+answers that university's students from it. HS Aalen (https://www.hs-aalen.de/) is connected as the example.
+Start it locally with `./run_local.sh`.
+
+- **Add a university**: log in as admin, open **Websites**, enter its name and website. It is read within a minute and
+  students can pick it at sign-up.
+- **Order of answers**: FAQ entries from counsellors or for that university, then the website, then the general FAQ,
+  then a counsellor. Under each website answer the student can click *Not helpful? Ask a counsellor*.
+- **No AI model**: the answer is the university's own text with a link. Unclear and personal questions are not answered.
+- **Safety**: robots.txt is respected, at most 70 pages per visit, one at a time. If a visit fails, the last good copy
+  stays in use and it is tried again after an hour. A copy older than 14 days is no longer used.
+- **Limits**: it works best with an English website; questions are matched in English. PDFs and pages that need
+  JavaScript are not read. Timeline dates are not changed automatically, because a misread date could cost a student
+  their place.
+- **Hosted on Render's free plan** the app sleeps without visitors; an overdue visit is made when it wakes up.
+
+**Going back**: start with `TOUCHDOWN_UNI_SYNC=0` (on Render: Environment > `TOUCHDOWN_UNI_SYNC` > `0`). The app then
+works as before; the extra tables `uni_sites`, `uni_pages` and `uni_answers` are ignored. To remove the code too, go back
+to the `main` branch: everything is on the branch `uni-website-sync`.
+
 ## Accounts
 
 Passwords are hashed with PBKDF2-SHA256 (200,000 rounds, random salt). A log-in sets an HttpOnly session cookie
@@ -116,12 +139,13 @@ app/
   db.py           SQLite schema and helpers
   cloud.py        stores the data in Firestore when hosted
   journey.py      personal timeline from the rules table
+  unisync/        optional: university websites (reader, matching, scheduler, admin pages)
   faq_engine.py   TF-IDF matching, coverage check, escalation
   insights.py     survey statistics, Wilson intervals, pricing tiers
   seed.py         demo universities, rules, FAQs and synthetic surveys
   templates/      pages (Jinja)
   static/         stylesheet (white and red #C8102E theme, colours are tokens at the top)
-tests/            pytest suite (36 tests)
+tests/            pytest suite (65 tests)
 ```
 
 JSON endpoints: `POST /api/ask`, `GET /api/insights`, `GET /api/students/{id}`, `POST /api/tasks/{id}/toggle`,

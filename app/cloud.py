@@ -18,15 +18,16 @@ BATCH = 400   # Firestore's limit has long been 500 writes per batch
 
 
 class FirestoreMirror:
-    def __init__(self, client):
+    def __init__(self, client, more_keys=None):
         self.client = client
+        self.keys = {**KEYS, **(more_keys or {})}     # add-ons bring their own tables
         self.state = client.collection("meta").document("state")
 
     def load(self, conn) -> bool:
         """Replace the working copy with what is in Firestore. False when Firestore has never been filled."""
         if not self.state.get().exists:
             return False
-        data = {t: [d.to_dict() for d in self.client.collection(t).stream()] for t in KEYS}
+        data = {t: [d.to_dict() for d in self.client.collection(t).stream()] for t in self.keys}
         conn.execute("PRAGMA foreign_keys = OFF")
         try:
             for table, docs in data.items():
@@ -47,14 +48,14 @@ class FirestoreMirror:
 
     def upload_all(self, conn) -> None:
         """First start: copy everything up. The marker goes last, so an interrupted upload is simply redone."""
-        ops = [("set", t, r[k], dict(r)) for t, k in KEYS.items() for r in conn.execute(f"SELECT * FROM {t}")]
+        ops = [("set", t, r[k], dict(r)) for t, k in self.keys.items() for r in conn.execute(f"SELECT * FROM {t}")]
         self._write(ops)
         self.state.set({"seeded": True})
 
     def attach(self, conn) -> None:
         """From now on, record every changed row (also ones changed by ON DELETE rules)."""
         conn.execute("CREATE TEMP TABLE changes (seq INTEGER PRIMARY KEY, tbl TEXT, key, op TEXT)")
-        for t, k in KEYS.items():
+        for t, k in self.keys.items():
             for op, row in (("INSERT", "NEW"), ("UPDATE", "NEW"), ("DELETE", "OLD")):
                 conn.execute(f"CREATE TEMP TRIGGER IF NOT EXISTS ch_{t}_{op} AFTER {op} ON main.{t} BEGIN "
                              f"INSERT INTO changes (tbl, key, op) VALUES ('{t}', {row}.{k}, '{op}'); END")
@@ -68,7 +69,7 @@ class FirestoreMirror:
             first.setdefault((c["tbl"], c["key"]), c["op"])
         ops = []
         for (t, key), op in first.items():
-            row = conn.execute(f"SELECT * FROM {t} WHERE {KEYS[t]} = ?", (key,)).fetchone()
+            row = conn.execute(f"SELECT * FROM {t} WHERE {self.keys[t]} = ?", (key,)).fetchone()
             if row is None:
                 ops.append(("delete", t, key, None))
             else:

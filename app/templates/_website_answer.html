@@ -1,0 +1,8 @@
+{% macro website_answer(w) -%}
+  {% for s in w.sections %}<div class="web-part">
+    <div class="xs muted">{{ s.path }}</div><strong class="small">{{ s.heading }}</strong>
+    <p class="small web-text">{{ s.text }}</p>
+    <a class="xs" href="{{ s.url }}" target="_blank" rel="noopener">Read it on the university website</a></div>{% endfor %}
+  {% if w.passed %}<p class="xs t-approval">The dates in this answer are over. Ask a counsellor about the next ones.</p>{% endif %}
+  <p class="xs muted">From the website of {{ w.university }}, checked {{ w.checked }}</p>
+{%- endmacro %}

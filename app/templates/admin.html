@@ -64,7 +64,7 @@
     <ul class="list">{% for q in recent %}
       <li><i data-lucide="{{ 'circle-check' if q.auto_answered else 'hourglass' }}" class="{{ 't-ok' if q.auto_answered else 't-approval' }}"></i>
         <div class="grow"><p class="small">{{ q.text }}</p>
-          <p class="xs muted">{% if q.auto_answered %}answered with "{{ q.matched }}"{% else %}escalated{% endif %} · score {{ q.score }}</p></div></li>
+          <p class="xs muted">{% if q.auto_answered %}answered {% if q.website %}from the website of {{ q.website.university }}{% else %}with "{{ q.matched }}"{% endif %}{% else %}escalated{% endif %} · score {{ q.score }}</p></div></li>
     {% endfor %}</ul>
   </section>
 </div>

@@ -13,3 +13,5 @@ services:
         sync: false
       - key: FIREBASE_KEY
         sync: false
+      - key: TOUCHDOWN_UNI_SYNC      # university websites: "0" switches the feature off
+        value: "1"

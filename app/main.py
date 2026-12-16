@@ -2,6 +2,7 @@
 import csv
 import io
 import os
+from contextlib import asynccontextmanager
 from datetime import date
 from urllib.parse import urlencode
 
@@ -11,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
-from . import auth, db, faq_engine, insights, journey, seed
+from . import auth, db, faq_engine, insights, journey, seed, unisync
 
 HERE = os.path.dirname(__file__)
 
@@ -29,18 +30,21 @@ STATUS_TONE = {"done": ("ok", "Done"), "overdue": ("blocked", "Overdue"),
                "due_soon": ("approval", "Due soon"), "upcoming": ("neutral", "Upcoming")}
 
 
-def open_database(db_path: str | None, firestore) -> db.Connection:
-    """Local: a SQLite file with demo accounts. Hosted: Firestore, one real admin and no demo accounts."""
+def open_database(db_path: str | None, firestore, tables: str = "", keys: dict | None = None) -> db.Connection:
+    """Local: a SQLite file with demo accounts. Hosted: Firestore, one real admin and no demo accounts.
+    tables and keys: extra tables of an add-on."""
     if firestore is None:
         conn = db.connect(db_path)
         db.init(conn)
+        conn.executescript(tables)
         seed.seed(conn)
         auth.seed_users(conn)
         return conn
     from .cloud import FirestoreMirror
     conn = db.connect(":memory:")
     db.init(conn)
-    mirror = FirestoreMirror(firestore)
+    conn.executescript(tables)
+    mirror = FirestoreMirror(firestore, keys)
     if not mirror.load(conn):
         seed.seed(conn)
         mirror.upload_all(conn)
@@ -49,17 +53,34 @@ def open_database(db_path: str | None, firestore) -> db.Connection:
     return conn
 
 
-def create_app(db_path: str | None = None, firestore=None) -> FastAPI:
-    app = FastAPI(title="Touchdown prototype")
+def create_app(db_path: str | None = None, firestore=None, uni_sync: bool | None = None) -> FastAPI:
+    website = None      # the university website add-on, when it is switched on
+
+    @asynccontextmanager
+    async def lifespan(app):
+        if website:
+            website.start()
+        yield
+        if website:
+            website.shut_down()
+
+    app = FastAPI(title="Touchdown prototype", lifespan=lifespan)
     if firestore is None and db_path is None and os.environ.get("TOUCHDOWN_STORE") == "firestore":
         from .cloud import firestore_client
         firestore = firestore_client()
-    conn = open_database(db_path, firestore)
+    if unisync.enabled() if uni_sync is None else uni_sync:
+        from .unisync import service as uni
+        conn = open_database(db_path, firestore, uni.SCHEMA, uni.KEYS)
+        website = uni.Service(conn)
+        website.add_example()
+    else:
+        conn = open_database(db_path, firestore)
+    app.state.website = website
     app.state.conn = conn
     app.mount("/static", StaticFiles(directory=os.path.join(HERE, "static")), name="static")
     tpl = Jinja2Templates(directory=os.path.join(HERE, "templates"))
     tpl.env.globals.update(L=lambda k: LABELS.get(k, k.replace("_", " ").capitalize()), tone=STATUS_TONE,
-                           demo_accounts=firestore is None)
+                           demo_accounts=firestore is None, uni_sync=website is not None)
 
     @app.middleware("http")
     async def no_shared_cache(request: Request, call_next):
@@ -236,6 +257,8 @@ def create_app(db_path: str | None = None, firestore=None) -> FastAPI:
                                     LEFT JOIN tickets t ON t.question_id = q.id
                                     LEFT JOIN users u ON u.id = t.answered_by
                                     WHERE q.student_id = ? ORDER BY q.id DESC LIMIT 20""", (student,))
+            if website:
+                website.decorate(mine)
         return page(request, "ask.html", "ask", student=s, suggestions=suggestions, mine=mine)
 
     class Ask(BaseModel):
@@ -250,7 +273,7 @@ def create_app(db_path: str | None = None, firestore=None) -> FastAPI:
         text = body.text.strip()
         if not text:
             raise HTTPException(400, "Empty question")
-        return faq_engine.ask(conn, text[:500], body.student_id)
+        return faq_engine.ask(conn, text[:500], body.student_id, website)
 
     # ---------- surveys ----------
     @app.get("/survey", response_class=HTMLResponse)
@@ -304,6 +327,8 @@ def create_app(db_path: str | None = None, firestore=None) -> FastAPI:
                                    ORDER BY t.status = 'answered', t.id DESC""")
         recent = db.rows(conn, """SELECT q.*, f.question AS matched FROM questions q
                                   LEFT JOIN faqs f ON f.id = q.matched_faq_id ORDER BY q.id DESC LIMIT 10""")
+        if website:
+            website.decorate(recent)
         students = db.rows(conn, """SELECT s.id, s.name, s.term, u.name AS university,
                                       SUM(t.done) AS done, COUNT(t.id) AS total,
                                       SUM(CASE WHEN t.done = 0 AND t.due_date < date('now') THEN 1 ELSE 0 END) AS overdue
@@ -447,6 +472,9 @@ def create_app(db_path: str | None = None, firestore=None) -> FastAPI:
         if tl is None:
             raise HTTPException(404)
         return JSONResponse(tl)
+
+    if website:
+        uni.routes(app, website, page, require)
 
     @app.get("/healthz")
     def health():
