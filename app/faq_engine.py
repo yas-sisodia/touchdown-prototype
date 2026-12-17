@@ -8,7 +8,7 @@ import math
 import re
 from collections import Counter
 
-from . import db
+from . import db, scope
 
 STOP = set("""a an the and or of to in on for at by with from is are was be been do does did i my me we you your it
 this that these those can could should would will how what when where which who why if as about into than then so
@@ -102,6 +102,9 @@ def ask(conn, text: str, student_id: int | None = None, website=None, university
     website: the optional unisync.Service (answers from the university's website) or assistant.Assistant (with AI).
     university_id: which university the question is about, when it is not the student's own.
     may_ask: the AI may ask for one missing detail ({"clarify": question}); nothing is stored then."""
+    if website is None or not website.judges_topic:     # no AI here: the simple rule decides what is about studying
+        if scope.off_topic(conn, text):
+            return {"greeting": scope.OFF}
     uni = university_id
     if student_id and uni is None:
         uni = db.scalar(conn, "SELECT university_id FROM students WHERE id = ?", (student_id,))

@@ -26,8 +26,12 @@
   <aside class="card stack">
     <div class="card-head" style="margin:0"><h2 class="card-title">Popular questions</h2></div>
     <div class="suggest">{% for s in suggestions %}<button type="button">{{ s }}</button>{% endfor %}</div>
+    <div class="small"><strong>What you can ask</strong>
+      <p class="muted">The university, degree programmes, admission, and preparing for your studies: fees, visa, insurance, housing, enrolment.</p>
+      <strong>What is not answered</strong>
+      <p class="muted">Anything else, such as general knowledge ("What is the capital of India?"), news, sport, homework or translations.</p></div>
     <div class="notice bg-frozen t-frozen"><i data-lucide="info"></i>
-      {% if use_ai %}<span>An AI (DeepSeek) writes answers only from your university's website, official pages about studying in Germany and our checked FAQ. Each one is checked against the source; if anything is unclear, a counsellor answers. AI can still be wrong, so open the source before you pay or miss a date. It only answers questions about courses and the university. Tips for learning a subject are general and not checked.</span></div>
+      {% if use_ai %}<span>An AI (DeepSeek) writes answers only from your university's website, official pages about studying in Germany and our checked FAQ. Each one is checked against the source; if anything is unclear, a counsellor answers. AI can still be wrong, so open the source before you pay or miss a date. Tips for learning a subject are general and not checked.</span></div>
     <div class="small"><label class="check"><input type="checkbox" id="ai" checked>Use AI for my questions</label>
       <p class="xs muted">Your question is sent to DeepSeek, a company in China, without your name, email or phone number. Please leave out personal details. Without AI you get matching FAQ and website texts instead.</p></div>
       {% else %}<span>No AI model is used: answers come from a checked FAQ base{% if uni_sync %} and from your university's own website{% endif %}, so nothing is made up. Unmatched questions go to a counsellor.</span></div>{% endif %}

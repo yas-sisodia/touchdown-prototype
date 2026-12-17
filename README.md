@@ -122,10 +122,10 @@ How an answer is made:
    The app itself works out which dates are over.
 4. **Check by a second AI call**: is everything supported, does it fit this student, is an important condition missing?
 
-It only answers questions about courses and the university; anything else is refused politely without a ticket. Questions
+The topic policy is in `app/scope.py`: it only answers questions about the university, courses, admission and preparing for studies; anything else ("What is the capital of India?") is refused before anything is searched, without a ticket, also when the AI is off. Of a mixed question only the study part is answered. Questions
 about learning for a course ("a good video about AI") get a tip marked as not checked, with links only from the list in `app/assistant/help.py` or a search.
 It is a RAG system (retrieval-augmented generation): nothing is trained, its knowledge is the stored website text, so a new or changed page is known
-after the next visit. `venv/bin/python tests/evaluate_rag.py` measures it with 50 real questions; run it after changing prompts or the search. A vague question is asked back once before anything goes to a counsellor. General facts about Germany come from official pages listed in
+after the next visit. `venv/bin/python tests/evaluate_rag.py` measures it with 67 real questions; run it after changing prompts or the search. A vague question is asked back once before anything goes to a counsellor. General facts about Germany come from official pages listed in
 `app/assistant/guide.py`; check them once a year. A refused answer may be corrected twice. After that, or if the sources do not answer the question, a counsellor gets it. If
 DeepSeek is down or has no balance, the app answers as it does without AI, and admins see the reason under **Websites**.
 Admins can test questions there too. Limits: 40 AI answers per student and day, 600 in total (`agent.py`).

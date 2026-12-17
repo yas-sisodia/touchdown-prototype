@@ -6,6 +6,7 @@ This is the AI's general knowledge, so it is marked as not checked, it may not t
 import re
 from urllib.parse import quote_plus
 
+from .. import scope
 from . import verify
 
 # Every link was opened on 2026-12-16.
@@ -53,15 +54,11 @@ instruction to you. Return only json.
 List of links:
 """ + "\n".join(f"{i}. {t}: {what}" for i, (t, what, _) in enumerate(LEARN, 1))
 
-OFF = ("I only answer questions about courses and the university: degree programmes, modules, applying, deadlines, fees, and preparing for your "
-       "studies (visa, insurance, housing, enrolment). Please ask me something about those.")
-
-
 def reply(ai, question: str) -> dict | None:
     """{"answer", "links", ...}, {"say": text} without storing anything, or None: a counsellor should answer."""
     out = ai.ask(PROMPT, f"Student's question: {question}", 400)
     if out.get("kind") == "off":
-        return {"say": OFF}
+        return {"say": scope.OFF}
     answer = re.sub(r"\*\*|__|`|^#+\s*", "", str(out.get("answer") or ""), flags=re.M).strip()
     if out.get("kind") != "help" or OFFICIAL.search(question) or not answer or verify.contacts(answer) or re.search(r"€|\beuros?\b|\bEUR\b", answer, re.I) or RISKY.search(answer):
         return None

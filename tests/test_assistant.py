@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from app import db
+from app import db, scope
 from app.assistant import agent, deepseek, help as helpmod, verify
 from app.main import create_app
 from test_cloud import FakeFirestore
@@ -136,7 +136,7 @@ def test_follow_up_question_knows_the_one_before(client):
     ask(client, Q)
     client.ai.sent.clear()
     ask(client, "and for the semester contribution?")
-    assert f"question just before: {Q}" in client.ai.sent[0]
+    assert f"question just before: {Q}" in client.ai.sent[1]
 
 
 def test_greeting_is_not_a_ticket(client):
@@ -271,7 +271,7 @@ def test_general_tips_never_replace_official_answers(client, monkeypatch, text, 
 def test_off_topic_makes_no_ticket(client, monkeypatch):
     helper(client, monkeypatch, kind="off")
     n = db.scalar(client.conn, "SELECT COUNT(*) FROM questions")
-    assert "only answer questions about courses" in ask(client, "who wins the football match")["greeting"]
+    assert "only answer questions about the university" in ask(client, "who wins the football match")["greeting"]
     assert db.scalar(client.conn, "SELECT COUNT(*) FROM questions") == n
 
 
@@ -301,3 +301,54 @@ def test_curriculum_page_comes_first_only_when_asked_what_is_taught(client):
     first = lambda q: client.assistant.search(q, 1)[0][0]["heading"]
     assert first("which modules does data analytics have") == "1st semester"
     assert first("data analytics application deadline") == "Data Analytics"
+
+
+CAPITAL = "what is the capital of india"
+
+
+def judged(client, monkeypatch, **out):
+    real, seen = client.ai.ask, []
+    def ask_ai(system, user, n=900):
+        seen.append(system)
+        return out if system == scope.POLICY else real(system, user, n)
+    monkeypatch.setattr(client.ai, "ask", ask_ai)
+    return seen
+
+
+def stored(client):
+    return db.scalar(client.conn, "SELECT COUNT(*) FROM questions"), db.scalar(client.conn, "SELECT COUNT(*) FROM tickets")
+
+
+def test_the_topic_is_checked_before_anything_is_searched(client, monkeypatch):
+    seen, before = judged(client, monkeypatch, kind="off"), stored(client)
+    assert ask(client, CAPITAL) == {"greeting": scope.OFF}
+    assert seen == [scope.POLICY] and stored(client) == before
+
+
+def test_only_the_study_part_of_a_mixed_question_is_answered(client, monkeypatch):
+    judged(client, monkeypatch, kind="mixed", study_part=Q)
+    r = ask(client, f"{CAPITAL} and {Q}")
+    assert r["answer"] == scope.PART + "You pay 199 € per semester."
+    assert not any(CAPITAL in x for x in client.ai.sent)
+
+
+def test_the_ai_may_not_reword_a_mixed_question(client, monkeypatch):
+    judged(client, monkeypatch, kind="mixed", study_part="Which visa do I need?")
+    assert ask(client, f"{CAPITAL} and {Q}") == {"greeting": scope.OFF}
+
+
+@pytest.mark.parametrize("text", [CAPITAL, "for my admission I need to know the capital of india", "who is the chancellor of germany",
+                                  "how many states does germany have", "can you write me a poem", "best pizza recipe", "asdfgh"])
+def test_the_topic_rule_also_holds_without_ai(client, text):
+    before = stored(client)
+    assert client.post("/api/ask", json={"text": text, "ai": False}).json() == {"greeting": scope.OFF}      # switched off by the student
+    client.ai.error = "down"
+    assert ask(client, text) == {"greeting": scope.OFF} and stored(client) == before
+
+
+def test_questions_about_studying_pass_the_rule_without_ai(client):
+    for row in db.rows(client.conn, "SELECT question AS t FROM faqs UNION SELECT title FROM rules"):
+        assert not scope.off_topic(client.conn, row["t"]), row["t"]
+    for text in ("why was I rejected", "I lost my passport", "wann ist die Bewerbungsfrist", "is cyber security offered for my studies",
+                 "how do I find a room", "how much does HTW Berlin charge", "can I work 20 hours", "can my wife come with me", "what should a motivation letter contain", "is the city expensive", "I feel lonely here"):
+        assert not scope.off_topic(client.conn, text), text
