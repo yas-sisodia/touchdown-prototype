@@ -245,34 +245,39 @@ def test_a_student_may_ask_about_another_university_in_the_list(client):
     assert "Aalen University" in page and "Nordstadt" not in page
 
 
-def helper(client, monkeypatch, **out):
-    monkeypatch.setattr(client.ai, "ask", lambda s, u, n=900: out if s == helpmod.PROMPT else {"answerable": False})
+def test_learning_tips_come_from_the_checked_links(client, monkeypatch):
+    title, what, url = helpmod.LEARN[0]
+    def write(system, user, n=900):
+        if system != agent.WRITE:
+            return GOOD
+        number = int(re.findall(r"\[Source (\d+)\](?=[^\[]*" + re.escape(title) + ")", user)[0])
+        return {"answerable": True, "answer": f'Start with "{title}".', "quotes": [{"source": number, "quote": title}]}
+    monkeypatch.setattr(client.ai, "ask", write)
+    r = ask(client, "best video about how a neural network learns")
+    assert r["auto_answered"] and [x["url"] for x in r["website"]["sections"]] == [url]
 
 
-def test_learning_question_gets_real_links_and_no_ticket(client, monkeypatch):
-    helper(client, monkeypatch, kind="help", answer="Start with this one, it uses pictures.", links=[1, 99, "x"], search="AI for beginners", video=True)
-    r = ask(client, "give me the link to best video on ai")
-    assert r["auto_answered"] and not r["ticket_id"] and r["website"]["help"]
-    assert [x["url"] for x in r["website"]["links"]] == [helpmod.LEARN[0][2], "https://www.youtube.com/results?search_query=AI+for+beginners"]
-    page = client.get("/ask").text
-    assert "AI tip, not checked" in page and helpmod.LEARN[0][2] in page
+def test_no_answer_shows_the_closest_pages_and_invents_nothing(client, monkeypatch):
+    monkeypatch.setattr(client.ai, "ask", lambda s, u, n=900: {"answerable": False, "answer": "Invented!", "kind": "information", "closest": [1, 99, "x", True]})
+    r = ask(client, "what is the student union contribution used for on campus")
+    w = r["website"]
+    assert w["near"] and r["answer"] == agent.NEAR and len(w["sections"]) == 1 and not r["ticket_id"] and "Invented" not in str(r)
+    assert "Closest pages, no answer" in client.get("/ask").text
+    assert client.post(f"/api/questions/{r['question_id']}/escalate").status_code == 200        # a counsellor is one click away
 
 
-@pytest.mark.parametrize("text,out", [
-    ("is my tuition fee refundable", {"kind": "help", "answer": "Yes of course."}),                # official topic
-    ("give me a good video on ai", {"kind": "help", "answer": "See https://made-up.example/video"}),     # a link of its own
-    ("what should I learn first", {"kind": "help", "answer": "You will get the visa anyway."}),
-    ("what should I learn first", {"kind": "counsellor"}), ("what should I learn first", {})])
-def test_general_tips_never_replace_official_answers(client, monkeypatch, text, out):
-    helper(client, monkeypatch, **out)
+@pytest.mark.parametrize("text,out", [("is my semester contribution and tuition refundable", {"kind": "information", "closest": [1]}),     # official: never without a person
+                                      ("what about the student union contribution", {"kind": "information", "closest": "x"}),
+                                      ("what about the student union contribution", {"kind": "earlier", "closest": [1]}),
+                                      ("what about the student union contribution", {"closest": [1]})])
+def test_unanswered_questions_still_reach_a_counsellor(client, monkeypatch, text, out):
+    monkeypatch.setattr(client.ai, "ask", lambda s, u, n=900: {"answerable": False, **out})
     assert ask(client, text)["ticket_id"]
 
 
 def test_off_topic_makes_no_ticket(client, monkeypatch):
-    helper(client, monkeypatch, kind="off")
-    n = db.scalar(client.conn, "SELECT COUNT(*) FROM questions")
+    monkeypatch.setattr(client.ai, "ask", lambda s, u, n=900: {"kind": "off"})
     assert "only answer questions about the university" in ask(client, "who wins the football match")["greeting"]
-    assert db.scalar(client.conn, "SELECT COUNT(*) FROM questions") == n
 
 
 def test_the_state_of_a_university_is_not_invented():

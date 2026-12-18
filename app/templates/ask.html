@@ -31,7 +31,7 @@
       <strong>What is not answered</strong>
       <p class="muted">Anything else, such as general knowledge ("What is the capital of India?"), news, sport, homework or translations.</p></div>
     <div class="notice bg-frozen t-frozen"><i data-lucide="info"></i>
-      {% if use_ai %}<span>An AI (DeepSeek) writes answers only from your university's website, official pages about studying in Germany and our checked FAQ. Each one is checked against the source; if anything is unclear, a counsellor answers. AI can still be wrong, so open the source before you pay or miss a date. Tips for learning a subject are general and not checked.</span></div>
+      {% if use_ai %}<span>An AI (DeepSeek) writes answers only from your university's website, official pages about studying in Germany and our checked FAQ. Each one is checked against the source; if anything is unclear, a counsellor answers. AI can still be wrong, so open the source before you pay or miss a date. If the sources have no answer, it says so.</span></div>
     <div class="small"><label class="check"><input type="checkbox" id="ai" checked>Use AI for my questions</label>
       <p class="xs muted">Your question is sent to DeepSeek, a company in China, without your name, email or phone number. Please leave out personal details. Without AI you get matching FAQ and website texts instead.</p></div>
       {% else %}<span>No AI model is used: answers come from a checked FAQ base{% if uni_sync %} and from your university's own website{% endif %}, so nothing is made up. Unmatched questions go to a counsellor.</span></div>{% endif %}
@@ -49,7 +49,7 @@
       <span class="icon-tile {{ 't-ok bg-ok' if answered else 't-approval bg-approval' }}"><i data-lucide="{{ 'circle-check' if answered else 'hourglass' }}"></i></span>
       <div class="grow stack-sm">
         <div class="row between"><strong>"{{ q.text }}"</strong>
-          {% if q.auto_answered and q.website %}<span class="badge {{ "t-neutral bg-neutral" if q.website.help else "t-ok bg-ok" }}"><i data-lucide="{{ "sparkles" if q.website.ai else "globe" }}"></i>{{ "AI tip, not checked" if q.website.help else "AI answer with source" if q.website.ai else "From the university website" }}</span>
+          {% if q.auto_answered and q.website %}<span class="badge {{ "t-neutral bg-neutral" if q.website.help or q.website.near else "t-ok bg-ok" }}"><i data-lucide="{{ "sparkles" if q.website.ai else "globe" }}"></i>{{ "Closest pages, no answer" if q.website.near else "AI tip, not checked" if q.website.help else "AI answer with source" if q.website.ai else "From the university website" }}</span>
           {% elif q.auto_answered %}<span class="badge t-ok bg-ok"><i data-lucide="bot"></i>Answered from FAQ</span>
           {% elif q.deleted_at and not answered %}<span class="badge t-neutral bg-neutral"><i data-lucide="circle-x"></i>Closed without an answer</span>
           {% elif q.status == "answered" %}<span class="badge t-ok bg-ok"><i data-lucide="headset"></i>Answered by {{ q.counsellor or "a counsellor" }}</span>
@@ -110,10 +110,10 @@
         (w.over && !w.passed ? `<p class="xs t-approval">Already over: ${esc(w.over)}.</p>` : "") +
         (w.passed ? `<p class="xs t-approval">The dates in this answer are over. Ask a counsellor about the next ones.</p>` : "") +
         (w.links || []).map(l => `<p class="pick-link"><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.title)}</a>${l.note ? `<span class="xs muted">${esc(l.note)}</span>` : ""}</p>`).join("") +
-        (!w.sections.length ? "" : `<details class="small" style="margin-top:8px"><summary>Exact words it is based on</summary>` +
+        (!w.sections.length ? "" : `<details class="small" style="margin-top:8px" ${w.near ? "open" : ""}><summary>${w.near ? "What these pages say" : "Exact words it is based on"}</summary>` +
         w.sections.map(s => `<div class="web-part" style="margin-top:8px"><div class="xs muted">${esc(s.path)}</div><strong>${esc(s.heading)}</strong><p class="web-text quote">${esc(s.text)}</p></div>`).join("") + `</details>`) +
         [...new Map(w.sections.filter(s => s.url).map(s => [s.url, s])).values()].map(s => `<div><a class="xs" href="${esc(s.url)}" target="_blank" rel="noopener">Source: ${esc(s.general ? s.heading : s.path.split(" › ")[0] || s.heading)}</a></div>`).join("") +
-        `<div class="meta"><span class="badge ${w.help ? "t-neutral bg-neutral" : "t-ok bg-ok"}"><i data-lucide="sparkles"></i>${w.help ? "AI tip, not checked" : "AI answer with source"}</span>
+        `<div class="meta"><span class="badge ${w.near ? "t-neutral bg-neutral" : "t-ok bg-ok"}"><i data-lucide="sparkles"></i>${w.near ? "Closest pages, no answer" : "AI answer with source"}</span>
         ${w.checked ? `<span class="xs muted">website read ${esc(w.checked)}</span>` : ""}
         <button class="btn btn-ghost btn-sm escalate" type="button" data-id="${r.question_id}"><i data-lucide="headset"></i>Not helpful? Ask a counsellor</button></div>`);
       chat.scrollTop = b.offsetTop - chat.offsetTop - 60;

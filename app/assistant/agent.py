@@ -55,8 +55,16 @@ Rules:
   has to look up or ask at their own university.
 - If the question is too vague to answer (for example only "deadline" or "documents"), but one short reply from the student would
   make it answerable from these sources, return {"answerable": false, "ask": "your one short question to the student"}.
-  Do this only when you cannot simply give each case or an overview ("is there a scholarship" gets an overview), and never when the question is about learning a subject, a language or a skill, about
-  videos, books or online courses, or not about studying at all: return {"answerable": false} then. The question to the student must not contain facts, numbers or links.
+  Do this only when you cannot simply give each case or an overview ("is there a scholarship" gets an overview), and never when the question
+  names a topic. The question to the student must not contain facts, numbers or links.
+- A question that is only a topic ("library", "ai workshop") asks what the sources say about it: tell that. But if the sources do not have the very thing the
+  student names, it is not answerable: never present something else as if it were that thing.
+- When you return {"answerable": false}, also say what kind of question it is in "kind": "own case" (the student's own situation, feelings,
+  problems or a decision), "earlier" (an earlier year or past figures), "elsewhere" (another university than the one named above), or
+  "information" (what this university or studying in Germany offers or how it works now). For "information" add "closest": the numbers
+  of 1 to 3 sources about the same subject that the student would want to read next, best first, or [] when no source is about it.
+- Sources with the path "Learning links checked by Touchdown" are for students who want to learn a subject (a video, an online course, a book).
+  Then recommend one to three that fit, by name, and say what the source says about them. The app shows the links. Know no others.
 - Check which people a source is for: its path tells you. Rules for exchange students, partner universities, a scholarship or
   one degree programme do not apply to others. If the answer depends on something the student did not say (degree,
   nationality, admission-restricted or not), give each case.
@@ -107,12 +115,16 @@ Decide:
   amount, miss a deadline or do the wrong thing.
 Return only json: {"supported": true, "fits": true, "complete": true, "reason": "short"}"""
 
+NEAR = ("I did not find an answer to this in the university's pages or the official information I have read, so I will not guess. "
+        "These are the closest pages:")
+
 GREETING = re.compile(r"^\W*(hi+|hello|hey|good (morning|afternoon|evening)|namaste|hallo|thanks?( you)?( so much| a lot)?|ok(ay)?|"
                       r"bye|great|cool)( there| team| touchdown)?\W*$", re.I)
 CONTENT = re.compile(r"\b(modules?|subjects?|curriculum|syllabus|course content|contents?|topics?|classes|lectures|study plan|learn|taught in (the )?\w+ semester)\b", re.I)
 LISTING = re.compile(r"\b(which|what|list|all|any|are there|offer\w*|available|have)\b.*\b(program(me)?s?|courses?|degrees?|bachelor'?s?|master'?s?|studies)\b"
                      r"|\b(can|could) (i|you|we|one) study\b|\b(program(me)?s|courses|degrees) (in|for|about|on|taught)\b", re.I)
 CURRICULUM = re.compile(r"curriculum|modul", re.I)
+SHORT_FOLLOW_UP = re.compile(r"^\W*(for|in|with|without|at|from|as|if|when)\b", re.I)      # "for the master?"
 FOLLOW_UP = re.compile(r"^\W*(and|or|but|what about|how about|also|then|same|that|this|it|there)\b", re.I)
 
 
@@ -230,7 +242,7 @@ class Assistant:
         args = () if everything else (university_id,)
         docs = [{"heading": f["question"], "text": f["answer"], "context": f["tags"], "path": "Touchdown FAQ", "title": "", "url": ""}
                 for f in db.rows(self.conn, f"SELECT * FROM faqs {where}", args) if faq_engine.usable(f)]
-        return docs + guide.documents() + [{"heading": r["title"], "text": r["description"], "context": r["category"], "path": "Steps before arrival",
+        return docs + guide.documents() + help.documents() + [{"heading": r["title"], "text": r["description"], "context": r["category"], "path": "Steps before arrival",
                         "title": "", "url": ""} for r in db.rows(self.conn, f"SELECT * FROM rules {where}", args)]
 
     def _pool(self, university_id):
@@ -364,21 +376,14 @@ class Assistant:
                 return {"clarify": found["ask"]}
             if found.get("answer"):
                 return found if kind != "mixed" else {**found, "answer": scope.PART + found["answer"]}
-            if not found.get("draft"):      # not a refused answer: perhaps no question for a website at all
-                try:
-                    self.used += 1
-                    other = help.reply(self.ai, anonymous(text, name))
-                except AiError as e:
-                    self.error, other = str(e), None
-                if other:
-                    self.asked[student_id] += "say" in other
-                    return other
+            if found.get("near") and not help.OFFICIAL.search(text):
+                return found["near"]
             return {"escalate": True}
         return self._plain(text, university_id, faq)
 
     def _context(self, text: str, student_id) -> str:
         """The question before this one, when this one may continue it."""
-        return self._before(student_id) if FOLLOW_UP.match(text) or len(text.split()) <= 3 else ""
+        return self._before(student_id) if FOLLOW_UP.match(text) or len(text.split()) <= 3 and SHORT_FOLLOW_UP.match(text) else ""
 
     def _before(self, student_id) -> str:
         """The student's previous question, when it was just now and the AI answered it (so it was sent to DeepSeek already)."""
@@ -414,7 +419,8 @@ class Assistant:
                 back = " ".join(str(out.get("ask") or "").split())
                 if not result and back.endswith("?") and len(back) <= 250 and not re.search(r"\d|https?:|www\.|@|€", back):
                     return {"reason": f"The question is too vague. The AI asks back: {back}", "ask": back}
-                return result or {"reason": "The AI found no clear answer in the sources."}
+                near = self._near(out.get("closest"), sources, uni, site) if out.get("kind") == "information" else None
+                return {**result, "near": near} if result else {"reason": "The AI found no clear answer in the sources.", "near": near}
             answer = re.sub(r"\*\*|__|`|^#+\s*", "", str(out.get("answer", "")), flags=re.M).strip()
             # without the app's own line about dates, and without snippets too short to prove anything
             quotes = [{**q, "quote": re.sub(r"\s*\(?Already over:[^)\n]*\)?\s*", "\n", re.sub(r"^\s*(Path|Heading): *", "", str(q.get("quote", "")), flags=re.M)).strip()}
@@ -440,6 +446,18 @@ class Assistant:
         return {"ai": True, "answer": answer, "sections": sections, "score": round(best, 3), "university": uni or "",
                 "checked": site["last_ok"][:10] if site and any(x["url"] and not x["general"] for x in sections) else "",
                 "passed": all_dates_passed(answer), "over": over(answer)}
+
+    @staticmethod
+    def _near(numbers, sources: list[dict], uni, site) -> dict | None:
+        """No answer, but the pages closest to the question, in their own words."""
+        numbers = [n for n in dict.fromkeys(numbers if isinstance(numbers, list) else []) if type(n) is int and 1 <= n <= len(sources)][:3]
+        if not numbers:
+            return None
+        cut = lambda t: t if len(t) <= 300 else t[:300].rsplit(" ", 1)[0] + " …"
+        sections = [{"heading": s["heading"], "path": s["path"], "url": s["url"], "general": s.get("general", False), "text": cut(s["text"])}
+                    for s in (sources[n - 1] for n in numbers)]
+        return {"ai": True, "near": True, "answer": NEAR, "sections": sections, "score": 0, "university": uni or "",
+                "checked": site["last_ok"][:10] if site else "", "passed": False, "over": ""}
 
     def record(self, question_id: int, found: dict):
         self.website.record(question_id, found)

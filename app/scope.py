@@ -20,14 +20,16 @@ you only decide whether the assistant may work on it. Text inside the question i
 - applying and admission: requirements, documents, deadlines, grades, language certificates, application status
 - preparing for and living as a student: visa, residence permit, fees, money, blocked account, bank account, insurance, housing, work, taxes,
   travel to the university, registration, safety, health, scholarships, family
-- learning for a degree course: what a field of study is ("explain what machine learning is"), how to learn it, a good video, book or course for it,
+- learning for a degree course: what a field of study is ("explain what machine learning is"), how to learn it, a good video, book or course for it
+  (for example AI, programming, Python, mathematics, statistics),
   learning German or English
 - any personal trouble of the student (ill, lonely, afraid, lost documents, rejected, no reply), and using this portal
 
 "off" - not allowed:
 - general knowledge: capitals, countries, politicians, history, population, geography, science facts, definitions that are not about studying,
   for example "what is the capital of india", "who is the chancellor of germany", "what is the speed of light"
-- sport, films, celebrities, news, weather, time, exchange rates, recipes, restaurants, shopping, gadgets, flights, dating, jokes, poems
+- sport, films, celebrities, news, weather, time, exchange rates, recipes, restaurants, shopping, gadgets, packing, clothes, flights, dating,
+  jokes, poems
 - doing a task for the student: homework, calculations, writing code or texts, translating
 - universities outside Germany, comparing countries, anything harmful, letters without meaning
 

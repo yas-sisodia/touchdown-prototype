@@ -1,7 +1,7 @@
 {% macro website_answer(w) -%}
   {% if w.ai %}<p class="small web-text">{{ w.answer }}</p>{% endif %}
   {% if w.links %}<ul class="picks">{% for l in w.links %}<li><a href="{{ l.url }}" target="_blank" rel="noopener">{{ l.title }}</a>{% if l.note %}<span class="xs muted">{{ l.note }}</span>{% endif %}</li>{% endfor %}</ul>{% endif %}
-  {% if w.ai and w.sections %}<details class="small"><summary>Exact words it is based on</summary>{% endif %}
+  {% if w.ai and w.sections %}<details class="small"><summary>{{ "What these pages say" if w.near else "Exact words it is based on" }}</summary>{% endif %}
   {% for s in w.sections %}<div class="web-part" {% if w.ai %}style="margin-top:8px"{% endif %}>
     <div class="xs muted">{{ s.path }}</div><strong class="small">{{ s.heading }}</strong>
     <p class="small web-text {% if w.ai %}quote{% endif %}">{{ s.text }}</p>
@@ -9,5 +9,5 @@
   {% if w.ai and w.sections %}</details>{% endif %}
   {% if w.over and not w.passed %}<p class="xs t-approval">Already over: {{ w.over }}.</p>{% endif %}
   {% if w.passed %}<p class="xs t-approval">The dates in this answer are over. Ask a counsellor about the next ones.</p>{% endif %}
-  <p class="xs muted">{% if w.help %}General tip by AI, not checked against a source{% elif w.ai %}Written by AI from {{ "the website of " ~ w.university if w.checked else "official pages and the Touchdown FAQ" }}{% else %}From the website of {{ w.university }}{% endif %}{% if w.checked %}, checked {{ w.checked }}{% endif %}</p>
+  <p class="xs muted">{% if w.near %}Found in {{ "the website of " ~ w.university if w.checked else "official pages" }}{% elif w.help %}General tip by AI, not checked against a source{% elif w.ai %}Written by AI from {{ "the website of " ~ w.university if w.checked else "official pages and the Touchdown FAQ" }}{% else %}From the website of {{ w.university }}{% endif %}{% if w.checked %}, checked {{ w.checked }}{% endif %}</p>
 {%- endmacro %}

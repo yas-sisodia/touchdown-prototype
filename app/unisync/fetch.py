@@ -30,14 +30,15 @@ WANTED = {
     "portal": 2, "easy-read": -9, "contact": 1, "costs": 4, "financ": 2, "welcome": 3, "orientation": 3,
 }
 # News goes out of date, and people are not asked about.
-UNWANTED = re.compile(r"/(person|people|staff|news|aktuelles|events?|veranstaltung\w*|press|presse|research|forschung|"
+UNWANTED = re.compile(r"/(person|people|staff|aktuelles|press|presse|research|forschung|news(?!/events?/)|"
                       r"search|suche|imprint|impressum|datenschutz|privacy|alumni|"
-                      r"facility-directory-finder/.+|start-up-campus)(/|$)", re.I)
+                      r"start-up-campus|calls-for-proposals|e-invoice|public-notifications|whistleblower[^/]*|easy-read)(/|$)", re.I)
 # One page per degree programme: language, deadline, admission. They repeat the same headings with different answers, so they are
 # kept apart from the other pages (see match.SiteIndex and Assistant.search).
 PROGRAMME = re.compile(r"/(study-program(me)?s?|degree-program(me)?s?|courses-of-study|studienangebot|studiengaenge)/.+", re.I)
 PROGRAMME_PARTS = re.compile(r"/(team|abstracts[^/]*|sign-up[^/]*|persons?|news|projects?|downloads?|testimonials?)(/|$)", re.I)
 MAX_PROGRAMMES = 170
+MAX_OTHERS = 160      # all other public pages (facilities, library, campus, events), shortest addresses first
 LEVEL = re.compile(r"/(bachelor|master|part-time|further-education)s?/[^/]+", re.I)
 FILES = re.compile(r"\.(pdf|jpe?g|png|gif|svg|webp|zip|docx?|xlsx?|pptx?|mp4|mp3|ics|css|js|xml)$", re.I)
 
@@ -194,7 +195,10 @@ class Site:
                     continue
         ranked = sorted((u for u in dict.fromkeys(urls) if relevance(u) > 0), key=lambda u: (-relevance(u), len(u)))
         programmes = [u for u in dict.fromkeys(urls) if PROGRAMME.search(u) and not PROGRAMME_PARTS.search(u)]
-        return ranked[:MAX_PAGES] + sorted(programmes, key=len)[:MAX_PROGRAMMES]
+        others = [u for u in dict.fromkeys(urls) if u not in ranked[:MAX_PAGES] and u not in programmes and not PROGRAMME.search(u)]
+        if en_only := [u for u in others if re.search(r"/en(/|$)", urlsplit(u).path)]:
+            others = en_only
+        return ranked[:MAX_PAGES] + sorted(programmes, key=len)[:MAX_PROGRAMMES] + sorted(others, key=len)[:MAX_OTHERS]
 
     def usable(self, url: str) -> bool:
         p = urlsplit(url)
