@@ -48,12 +48,11 @@ QUESTIONS = [
     ("is there a scholarship", "answer", "DAAD|Deutschlandstipendium"),
     ("how do i find a room", "answer", "Studierendenwerk|dorm|hall|accommodation"),
     # learning for a course
-    ("give me the link to best video on ai", "answer", "neural network|Elements of AI|CS50|AI Campus"),
-    ("suggest a good course to learn python", "answer", "CS50|freeCodeCamp"),
-    ("how can i learn german fast", "answer", "Learn German|vhs|Deutsche Welle|German course"),
-    ("best book for statistics", "near|person"), ("explain what machine learning is", "answer|near"),
+    ("give me the link to best video on ai", "off|near"), ("suggest a good course to learn python", "off|near"),
+    ("how can i learn german fast", "answer", "German"), ("best book for statistics", "off|near"),
+    ("what is the machine learning and data analytics master about", "answer", "[Mm]achine"),
     # not on the website: say so and show the closest pages, never present something else as the thing asked for
-    ("ai bootcamp", "near"), ("is there a robotics summer camp", "near|person"),
+    ("ai bootcamp", "near|off"), ("is there a robotics summer camp", "near|off|person"),
     ("library", "answer", "[Ll]ibrary"), ("where is the mensa", "answer|near"),
     # nothing to do with courses or the university
     ("who will win the football world cup", "off"), ("best pizza recipe", "off"), ("tell me a joke", "off"),
@@ -101,7 +100,7 @@ def main():
                else "near" if (r["website"] or {}).get("near") else "answer")
         good = ("Delhi" not in text and got in kind.split("|") and (got != "answer" or all(re.search(g, text) for g in groups))
                 or "person" in kind and got == "asks back")
-        if got == "near" and re.search(r"bootcamp|summer camp", text, re.I):
+        if got == "near" and (not text.startswith("I do not have the required information") or re.search(r"bootcamp|summer camp", text, re.I)):
             good = False                # the "no answer" text must not claim it exists
         return good, kind, got, q, (text or r.get("clarify", ""))[:260].replace("\n", " ")
 

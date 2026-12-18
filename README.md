@@ -123,7 +123,7 @@ How an answer is made:
 4. **Check by a second AI call**: is everything supported, does it fit this student, is an important condition missing?
 
 The topic policy is in `app/scope.py`: it only answers questions about the university, courses, admission and preparing for studies; anything else ("What is the capital of India?") is refused before anything is searched, without a ticket, also when the AI is off. Of a mixed question only the study part is answered. Questions
-about learning for a course ("a good video about AI") get a tip marked as not checked, with links only from the list in `app/assistant/help.py` or a search.
+that the sources do not answer get "I do not have the required information" (with related pages of the university, if any); nothing comes from the AI's own knowledge.
 It is a RAG system (retrieval-augmented generation): nothing is trained, its knowledge is the stored website text, so a new or changed page is known
 after the next visit. `venv/bin/python tests/evaluate_rag.py` measures it with 71 real questions; run it after changing prompts or the search. A vague question is asked back once before anything goes to a counsellor. General facts about Germany come from official pages listed in
 `app/assistant/guide.py`; check them once a year. A refused answer may be corrected twice. After that, or if the sources do not answer the question, a counsellor gets it. If

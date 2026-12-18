@@ -63,8 +63,6 @@ Rules:
   problems or a decision), "earlier" (an earlier year or past figures), "elsewhere" (another university than the one named above), or
   "information" (what this university or studying in Germany offers or how it works now). For "information" add "closest": the numbers
   of 1 to 3 sources about the same subject that the student would want to read next, best first, or [] when no source is about it.
-- Sources with the path "Learning links checked by Touchdown" are for students who want to learn a subject (a video, an online course, a book).
-  Then recommend one to three that fit, by name, and say what the source says about them. The app shows the links. Know no others.
 - Check which people a source is for: its path tells you. Rules for exchange students, partner universities, a scholarship or
   one degree programme do not apply to others. If the answer depends on something the student did not say (degree,
   nationality, admission-restricted or not), give each case.
@@ -115,8 +113,9 @@ Decide:
   amount, miss a deadline or do the wrong thing.
 Return only json: {"supported": true, "fits": true, "complete": true, "reason": "short"}"""
 
-NEAR = ("I did not find an answer to this in the university's pages or the official information I have read, so I will not guess. "
-        "These are the closest pages:")
+NEAR = ("I do not have the required information to answer this. I only answer from the university's website and official "
+        "information about studying in Germany, and I do not guess.")
+NEAR_PAGES = " These pages of the university are about a related subject:"
 
 GREETING = re.compile(r"^\W*(hi+|hello|hey|good (morning|afternoon|evening)|namaste|hallo|thanks?( you)?( so much| a lot)?|ok(ay)?|"
                       r"bye|great|cool)( there| team| touchdown)?\W*$", re.I)
@@ -242,7 +241,7 @@ class Assistant:
         args = () if everything else (university_id,)
         docs = [{"heading": f["question"], "text": f["answer"], "context": f["tags"], "path": "Touchdown FAQ", "title": "", "url": ""}
                 for f in db.rows(self.conn, f"SELECT * FROM faqs {where}", args) if faq_engine.usable(f)]
-        return docs + guide.documents() + help.documents() + [{"heading": r["title"], "text": r["description"], "context": r["category"], "path": "Steps before arrival",
+        return docs + guide.documents() + [{"heading": r["title"], "text": r["description"], "context": r["category"], "path": "Steps before arrival",
                         "title": "", "url": ""} for r in db.rows(self.conn, f"SELECT * FROM rules {where}", args)]
 
     def _pool(self, university_id):
@@ -450,13 +449,12 @@ class Assistant:
     @staticmethod
     def _near(numbers, sources: list[dict], uni, site) -> dict | None:
         """No answer, but the pages closest to the question, in their own words."""
-        numbers = [n for n in dict.fromkeys(numbers if isinstance(numbers, list) else []) if type(n) is int and 1 <= n <= len(sources)][:3]
-        if not numbers:
-            return None
+        numbers = [n for n in dict.fromkeys(numbers if isinstance(numbers, list) else []) if type(n) is int and 1 <= n <= len(sources)]
+        numbers = [n for n in numbers if sources[n - 1]["url"] and not sources[n - 1].get("general")][:3]     # only the university's own pages
         cut = lambda t: t if len(t) <= 300 else t[:300].rsplit(" ", 1)[0] + " …"
         sections = [{"heading": s["heading"], "path": s["path"], "url": s["url"], "general": s.get("general", False), "text": cut(s["text"])}
                     for s in (sources[n - 1] for n in numbers)]
-        return {"ai": True, "near": True, "answer": NEAR, "sections": sections, "score": 0, "university": uni or "",
+        return {"ai": True, "near": True, "answer": NEAR + (NEAR_PAGES if sections else ""), "sections": sections, "score": 0, "university": uni or "",
                 "checked": site["last_ok"][:10] if site else "", "passed": False, "over": ""}
 
     def record(self, question_id: int, found: dict):

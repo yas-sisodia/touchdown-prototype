@@ -10,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import db, scope
-from app.assistant import agent, deepseek, help as helpmod, verify
+from app.assistant import agent, deepseek, verify
 from app.main import create_app
 from test_cloud import FakeFirestore
 from test_unisync import ADMIN, Web, ask, student
@@ -245,29 +245,22 @@ def test_a_student_may_ask_about_another_university_in_the_list(client):
     assert "Aalen University" in page and "Nordstadt" not in page
 
 
-def test_learning_tips_come_from_the_checked_links(client, monkeypatch):
-    title, what, url = helpmod.LEARN[0]
-    def write(system, user, n=900):
-        if system != agent.WRITE:
-            return GOOD
-        number = int(re.findall(r"\[Source (\d+)\](?=[^\[]*" + re.escape(title) + ")", user)[0])
-        return {"answerable": True, "answer": f'Start with "{title}".', "quotes": [{"source": number, "quote": title}]}
-    monkeypatch.setattr(client.ai, "ask", write)
-    r = ask(client, "best video about how a neural network learns")
-    assert r["auto_answered"] and [x["url"] for x in r["website"]["sections"]] == [url]
+def test_no_answer_says_so_and_never_uses_the_ais_own_knowledge(client, monkeypatch):
+    monkeypatch.setattr(client.ai, "ask", lambda s, u, n=900: {"answerable": False, "kind": "information", "closest": []})
+    r = ask(client, "is there a student union contribution bootcamp")
+    assert r["answer"] == agent.NEAR and r["website"]["sections"] == [] and not r["ticket_id"]
 
 
 def test_no_answer_shows_the_closest_pages_and_invents_nothing(client, monkeypatch):
     monkeypatch.setattr(client.ai, "ask", lambda s, u, n=900: {"answerable": False, "answer": "Invented!", "kind": "information", "closest": [1, 99, "x", True]})
     r = ask(client, "what is the student union contribution used for on campus")
     w = r["website"]
-    assert w["near"] and r["answer"] == agent.NEAR and len(w["sections"]) == 1 and not r["ticket_id"] and "Invented" not in str(r)
+    assert w["near"] and r["answer"] == agent.NEAR + agent.NEAR_PAGES and len(w["sections"]) == 1 and not r["ticket_id"] and "Invented" not in str(r)
     assert "Closest pages, no answer" in client.get("/ask").text
     assert client.post(f"/api/questions/{r['question_id']}/escalate").status_code == 200        # a counsellor is one click away
 
 
 @pytest.mark.parametrize("text,out", [("is my semester contribution and tuition refundable", {"kind": "information", "closest": [1]}),     # official: never without a person
-                                      ("what about the student union contribution", {"kind": "information", "closest": "x"}),
                                       ("what about the student union contribution", {"kind": "earlier", "closest": [1]}),
                                       ("what about the student union contribution", {"closest": [1]})])
 def test_unanswered_questions_still_reach_a_counsellor(client, monkeypatch, text, out):
