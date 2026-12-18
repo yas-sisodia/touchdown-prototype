@@ -6,6 +6,6 @@ httpx>=0.27
 # vectors for the AI assistant
 numpy>=1.26
 onnxruntime>=1.18
-tokenizers>=0.19
+tokenizers>=0.19,<1     # 1.0 changed the API (no_padding, enable_truncation)
 # tests
 pytest>=8
